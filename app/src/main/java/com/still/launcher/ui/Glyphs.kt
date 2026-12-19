@@ -41,6 +41,7 @@ fun StillGlyph(
     modifier: Modifier = Modifier.size(24.dp),
     color: Color = LocalContentColor.current,
     contentDescription: String? = null,
+    cutoutColor: Color? = null,
 ) {
     val described = if (contentDescription != null) {
         Modifier.semantics { this.contentDescription = contentDescription }
@@ -51,12 +52,17 @@ fun StillGlyph(
         val unit = size.minDimension / 24f
         val stroke = 1.8f * unit
         scale(unit, unit, pivot = Offset.Zero) {
-            drawGlyph(glyph, color, stroke)
+            drawGlyph(glyph, color, stroke, cutoutColor)
         }
     }
 }
 
-private fun DrawScope.drawGlyph(glyph: Glyph, color: Color, stroke: Float) {
+private fun DrawScope.drawGlyph(
+    glyph: Glyph,
+    color: Color,
+    stroke: Float,
+    cutoutColor: Color?,
+) {
     val line = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
     when (glyph) {
@@ -71,11 +77,14 @@ private fun DrawScope.drawGlyph(glyph: Glyph, color: Color, stroke: Float) {
 
         Glyph.SETTINGS -> {
             drawLine(color, Offset(3.5f, 6.5f), Offset(20.5f, 6.5f), stroke, StrokeCap.Round)
-            drawCircle(color, 2.4f, Offset(15f, 6.5f))
             drawLine(color, Offset(3.5f, 12f), Offset(20.5f, 12f), stroke, StrokeCap.Round)
-            drawCircle(color, 2.4f, Offset(8.5f, 12f))
             drawLine(color, Offset(3.5f, 17.5f), Offset(20.5f, 17.5f), stroke, StrokeCap.Round)
-            drawCircle(color, 2.4f, Offset(14f, 17.5f))
+            // A cut-out halo makes the three knobs read as sliders, not a hamburger menu.
+            val knobs = listOf(Offset(15f, 6.5f), Offset(8.5f, 12f), Offset(14f, 17.5f))
+            knobs.forEach { center ->
+                if (cutoutColor != null) drawCircle(cutoutColor, 3.5f, center)
+                drawCircle(color, 2.3f, center)
+            }
         }
 
         Glyph.SEARCH -> {

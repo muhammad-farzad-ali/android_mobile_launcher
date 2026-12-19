@@ -99,7 +99,7 @@ fun AppActionSheet(
                         style = iconStyle,
                         loadIcon = loadIcon,
                         tint = colors.text,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                 }
                 Spacer(Modifier.width(14.dp))

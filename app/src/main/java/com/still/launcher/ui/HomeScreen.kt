@@ -354,7 +354,7 @@ private fun PinnedAppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier.size(if (compact) 36.dp else 44.dp),
+            modifier = Modifier.size(if (compact) 38.dp else 48.dp),
             contentAlignment = Alignment.Center,
         ) {
             AppIcon(
@@ -362,7 +362,7 @@ private fun PinnedAppTile(
                 style = iconStyle,
                 loadIcon = loadIcon,
                 tint = colors.text,
-                modifier = Modifier.size(if (compact) 27.dp else 30.dp),
+                modifier = Modifier.size(if (compact) 30.dp else 36.dp),
             )
         }
         Spacer(Modifier.height(2.dp))

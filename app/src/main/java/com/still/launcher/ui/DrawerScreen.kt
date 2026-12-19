@@ -118,7 +118,12 @@ fun DrawerScreen(
                 letterSpacing = (-0.4).sp,
             )
             IconButton(onClick = onOpenSettings) {
-                StillGlyph(glyph = Glyph.SETTINGS, contentDescription = "Settings")
+                StillGlyph(
+                    glyph = Glyph.SETTINGS,
+                    color = colors.text,
+                    cutoutColor = colors.background,
+                    contentDescription = "Settings",
+                )
             }
         }
 
@@ -334,7 +339,7 @@ private fun DrawerAppRow(
             style = iconStyle,
             loadIcon = loadIcon,
             tint = colors.text,
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size(32.dp),
         )
         Spacer(Modifier.width(18.dp))
         Text(

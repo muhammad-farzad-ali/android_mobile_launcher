@@ -3,7 +3,9 @@ package com.still.launcher.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,6 +76,7 @@ fun StillApp(
     StillTheme(colors = colors) {
         SystemBarsEffect(isLight = colors.isLight)
 
+        val context = LocalContext.current
         var screen by rememberSaveable { mutableStateOf(LauncherScreen.HOME) }
         var query by rememberSaveable { mutableStateOf("") }
         var actionKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -104,7 +110,16 @@ fun StillApp(
             if (intent != null) {
                 runCatching { roleLauncher.launch(intent) }
                     .onFailure {
-                        viewModel.showMessage("Couldn't open the home app setting.")
+                        // Some OEM builds do not expose the role prompt. Fall back to the
+                        // system's Home app settings page, where Still can also be chosen.
+                        val fallback = Intent(Settings.ACTION_HOME_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(fallback) }
+                            .onFailure {
+                                viewModel.showMessage(
+                                    "Open Settings > Apps > Choose default apps > Home app to select Still.",
+                                )
+                            }
                         viewModel.refreshHomeRole()
                     }
             } else {
@@ -303,6 +318,7 @@ fun StillApp(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.text)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     Text(
