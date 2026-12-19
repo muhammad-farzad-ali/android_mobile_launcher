@@ -100,6 +100,20 @@ object AppListRules {
 
     fun unpin(pinned: List<String>, key: String): List<String> = pinned.filterNot { it == key }
 
+    /**
+     * Selection order becomes home order. Returns the list unchanged when adding would exceed
+     * [max], so the caller can show the limit without losing current choices.
+     */
+    fun toggleEssential(
+        selected: List<String>,
+        key: String,
+        max: Int = MAX_PINNED,
+    ): List<String> = when {
+        key in selected -> selected - key
+        selected.size >= max -> selected
+        else -> selected + key
+    }
+
     /** Pausing an app also removes its pin so it cannot linger on the home screen. */
     fun pause(pinned: List<String>, hidden: Set<String>, key: String): PauseUpdate = PauseUpdate(
         pinned = unpin(pinned, key),

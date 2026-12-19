@@ -3,17 +3,23 @@ package com.still.launcher.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.still.launcher.model.AppListRules
+import com.still.launcher.model.BrainDumpRules
 import com.still.launcher.model.PinResult
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+
+const val MAX_NEXT_STEP_LENGTH = 120
 
 private val Context.stillDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "still_preferences",
@@ -28,6 +34,14 @@ class PreferencesRepository(private val context: Context) {
         val iconStyle = stringPreferencesKey("icon_style")
         val pinned = stringPreferencesKey("pinned_apps")
         val hidden = stringSetPreferencesKey("paused_apps")
+        val setupComplete = booleanPreferencesKey("setup_complete")
+        val nextStep = stringPreferencesKey("next_step")
+        val bareHome = booleanPreferencesKey("bare_home")
+        val brainDump = stringPreferencesKey("brain_dump")
+        val focusStarted = longPreferencesKey("focus_started")
+        val focusEnds = longPreferencesKey("focus_ends")
+        val focusMinutes = intPreferencesKey("focus_minutes")
+        val focusTask = stringPreferencesKey("focus_task")
     }
 
     val preferences: Flow<LauncherPreferences> = context.stillDataStore.data
@@ -36,12 +50,34 @@ class PreferencesRepository(private val context: Context) {
         }
         .map(::decode)
 
-    private fun decode(raw: Preferences): LauncherPreferences = LauncherPreferences(
-        themeMode = raw[Keys.theme].toEnumOrDefault(ThemeMode.INK),
-        iconStyle = raw[Keys.iconStyle].toEnumOrDefault(IconStyle.MONO),
-        pinned = decodePinned(raw[Keys.pinned]),
-        hidden = raw[Keys.hidden].orEmpty(),
-    )
+    private fun decode(raw: Preferences): LauncherPreferences {
+        val hasStoredState = raw.asMap().isNotEmpty()
+        val focusStart = raw[Keys.focusStarted]
+        val focusEnd = raw[Keys.focusEnds]
+        val activeFocus = if (focusStart != null && focusEnd != null && focusEnd > focusStart) {
+            FocusSession(
+                startedAtMillis = focusStart,
+                endsAtMillis = focusEnd,
+                plannedMinutes = raw[Keys.focusMinutes] ?: 25,
+                task = raw[Keys.focusTask].orEmpty(),
+            )
+        } else {
+            null
+        }
+
+        return LauncherPreferences(
+            themeMode = raw[Keys.theme].toEnumOrDefault(ThemeMode.INK),
+            iconStyle = raw[Keys.iconStyle].toEnumOrDefault(IconStyle.MONO),
+            pinned = decodePinned(raw[Keys.pinned]),
+            hidden = raw[Keys.hidden].orEmpty(),
+            nextStep = raw[Keys.nextStep].orEmpty(),
+            bareHome = raw[Keys.bareHome] ?: false,
+            notes = BrainDumpCodec.decode(raw[Keys.brainDump]),
+            activeFocus = activeFocus,
+            // Upgrades from 1.0 already have stored preferences, so they skip first-run setup.
+            setupComplete = raw[Keys.setupComplete] ?: hasStoredState,
+        )
+    }
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.stillDataStore.edit { it[Keys.theme] = mode.name }
@@ -49,6 +85,68 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setIconStyle(style: IconStyle) {
         context.stillDataStore.edit { it[Keys.iconStyle] = style.name }
+    }
+
+    suspend fun setBareHome(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.bareHome] = enabled }
+    }
+
+    suspend fun setNextStep(rawText: String) {
+        context.stillDataStore.edit {
+            it[Keys.nextStep] = rawText.trim().take(MAX_NEXT_STEP_LENGTH)
+        }
+    }
+
+    /** Saves a first or edited home layout and marks the one-time setup as done. */
+    suspend fun saveEssentials(keys: List<String>, availableKeys: Set<String>) {
+        context.stillDataStore.edit { raw ->
+            val hidden = raw[Keys.hidden].orEmpty()
+            val cleaned = keys.asSequence()
+                .filter { it in availableKeys && it !in hidden }
+                .distinct()
+                .take(AppListRules.MAX_PINNED)
+                .toList()
+            raw[Keys.pinned] = encodePinned(cleaned)
+            raw[Keys.setupComplete] = true
+        }
+    }
+
+    suspend fun markSetupComplete() {
+        context.stillDataStore.edit { it[Keys.setupComplete] = true }
+    }
+
+    suspend fun addNote(rawText: String, nowMillis: Long = System.currentTimeMillis()) {
+        context.stillDataStore.edit { raw ->
+            val current = BrainDumpCodec.decode(raw[Keys.brainDump])
+            val updated = BrainDumpRules.addNote(current, rawText, nowMillis)
+            if (updated != current) raw[Keys.brainDump] = BrainDumpCodec.encode(updated)
+        }
+    }
+
+    suspend fun deleteNote(id: Long) {
+        context.stillDataStore.edit { raw ->
+            val current = BrainDumpCodec.decode(raw[Keys.brainDump])
+            val updated = BrainDumpRules.deleteNote(current, id)
+            if (updated != current) raw[Keys.brainDump] = BrainDumpCodec.encode(updated)
+        }
+    }
+
+    suspend fun setFocus(session: FocusSession) {
+        context.stillDataStore.edit { raw ->
+            raw[Keys.focusStarted] = session.startedAtMillis
+            raw[Keys.focusEnds] = session.endsAtMillis
+            raw[Keys.focusMinutes] = session.plannedMinutes
+            raw[Keys.focusTask] = session.task
+        }
+    }
+
+    suspend fun clearFocus() {
+        context.stillDataStore.edit { raw ->
+            raw.remove(Keys.focusStarted)
+            raw.remove(Keys.focusEnds)
+            raw.remove(Keys.focusMinutes)
+            raw.remove(Keys.focusTask)
+        }
     }
 
     /**

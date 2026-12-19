@@ -18,18 +18,28 @@ import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.still.launcher.data.AppEntry
+import com.still.launcher.data.BrainDumpNote
+import com.still.launcher.data.FocusCompletion
+import com.still.launcher.data.FocusSession
 import com.still.launcher.data.HomeRoleState
 import com.still.launcher.data.IconStyle
 import com.still.launcher.data.LauncherPreferences
 import com.still.launcher.data.PreferencesRepository
 import com.still.launcher.data.ThemeMode
 import com.still.launcher.model.AppListRules
+import com.still.launcher.model.FocusRules
 import com.still.launcher.model.PinResult
+import com.still.launcher.model.RestoredFocus
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -38,11 +48,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         application.getSystemService(LauncherApps::class.java)
     private val preferencesRepository = PreferencesRepository(application)
 
-    val preferences: StateFlow<LauncherPreferences> = preferencesRepository.preferences.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = LauncherPreferences(),
-    )
+    private val _preferencesLoaded = MutableStateFlow(false)
+    val preferencesLoaded: StateFlow<Boolean> = _preferencesLoaded.asStateFlow()
+
+    val preferences: StateFlow<LauncherPreferences> = preferencesRepository.preferences
+        .onEach { _preferencesLoaded.value = true }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = LauncherPreferences(),
+        )
 
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
@@ -52,6 +67,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _activeFocus = MutableStateFlow<FocusSession?>(null)
+    val activeFocus: StateFlow<FocusSession?> = _activeFocus.asStateFlow()
+
+    private val _focusCompletion = MutableStateFlow<FocusCompletion?>(null)
+    val focusCompletion: StateFlow<FocusCompletion?> = _focusCompletion.asStateFlow()
+    private var focusJob: Job? = null
 
     private val iconCache = LruCache<String, Drawable>(128)
     private var launchableByKey: Map<String, LauncherActivityInfo> = emptyMap()
@@ -91,9 +113,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         launcherApps?.registerCallback(packageCallback, Handler(Looper.getMainLooper()))
         refreshApps()
         refreshHomeRole()
+        restoreFocusFromStorage()
     }
 
     override fun onCleared() {
+        focusJob?.cancel()
         launcherApps?.unregisterCallback(packageCallback)
         super.onCleared()
     }
@@ -213,6 +237,153 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             runCatching { preferencesRepository.restoreApp(key) }
                 .onSuccess { _message.value = "$label restored to the app drawer." }
                 .onFailure { _message.value = "Couldn't restore $label." }
+        }
+    }
+
+    fun saveEssentials(keys: List<String>, announce: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.saveEssentials(keys, availableKeys()) }
+                .onSuccess { if (announce) _message.value = "Home essentials updated." }
+                .onFailure { _message.value = "Couldn't save your essentials." }
+        }
+    }
+
+    fun skipSetup() {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.markSetupComplete() }
+                .onFailure { _message.value = "Couldn't save that choice." }
+        }
+    }
+
+    fun setBareHome(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.setBareHome(enabled) }
+                .onFailure { _message.value = "Couldn't save the home setting." }
+        }
+    }
+
+    fun setNextStep(rawText: String) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.setNextStep(rawText) }
+                .onFailure { _message.value = "Couldn't save your next step." }
+        }
+    }
+
+    fun addNote(rawText: String) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.addNote(rawText) }
+                .onSuccess { _message.value = "Saved to brain dump." }
+                .onFailure { _message.value = "Couldn't save that thought." }
+        }
+    }
+
+    fun deleteNote(id: Long) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.deleteNote(id) }
+                .onSuccess { _message.value = "Thought deleted." }
+                .onFailure { _message.value = "Couldn't delete that thought." }
+        }
+    }
+
+    fun shareNote(note: BrainDumpNote) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, note.text)
+        val chooser = Intent.createChooser(send, "Share thought")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { hostApp.startActivity(chooser) }
+            .onFailure { _message.value = "Couldn't open sharing." }
+    }
+
+    fun startFocus(minutes: Int, task: String) {
+        val session = FocusRules.newSession(System.currentTimeMillis(), minutes, task)
+        _focusCompletion.value = null
+        _activeFocus.value = session
+        scheduleFocusEnd(session)
+        viewModelScope.launch {
+            runCatching { preferencesRepository.setFocus(session) }
+                .onFailure {
+                    if (_activeFocus.value == session) {
+                        focusJob?.cancel()
+                        _activeFocus.value = null
+                    }
+                    _message.value = "Couldn't start the focus timer."
+                }
+        }
+    }
+
+    fun endFocus() {
+        if (_activeFocus.value == null) return
+        focusJob?.cancel()
+        _activeFocus.value = null
+        clearStoredFocus()
+        _message.value = "Focus ended."
+    }
+
+    fun dismissFocusCompletion() {
+        _focusCompletion.value = null
+    }
+
+    fun extendFocus() {
+        val completion = _focusCompletion.value ?: return
+        _focusCompletion.value = null
+        startFocus(FocusRules.EXTENSION_MINUTES, completion.task)
+    }
+
+    private fun restoreFocusFromStorage() {
+        viewModelScope.launch {
+            val stored = runCatching {
+                preferencesRepository.preferences.first().activeFocus
+            }.getOrNull() ?: return@launch
+            if (_activeFocus.value != null || _focusCompletion.value != null) return@launch
+
+            when (val restored = FocusRules.restore(stored, System.currentTimeMillis())) {
+                is RestoredFocus.Active -> {
+                    _activeFocus.value = restored.session
+                    scheduleFocusEnd(restored.session)
+                }
+
+                is RestoredFocus.Completed -> {
+                    _focusCompletion.value = FocusCompletion(
+                        task = stored.task,
+                        plannedMinutes = stored.plannedMinutes,
+                        endedAtMillis = stored.endsAtMillis,
+                    )
+                    clearStoredFocus()
+                }
+
+                RestoredFocus.Expired -> clearStoredFocus()
+            }
+        }
+    }
+
+    private fun scheduleFocusEnd(session: FocusSession) {
+        focusJob?.cancel()
+        focusJob = viewModelScope.launch {
+            while (isActive) {
+                val remaining = session.endsAtMillis - System.currentTimeMillis()
+                if (remaining <= 0L) break
+                // Wake regularly so a manual clock change cannot strand the timer.
+                delay(remaining.coerceAtMost(15_000L))
+            }
+            if (isActive) finishFocus(session)
+        }
+    }
+
+    private fun finishFocus(session: FocusSession) {
+        if (_activeFocus.value != session) return
+        _activeFocus.value = null
+        _focusCompletion.value = FocusCompletion(
+            task = session.task,
+            plannedMinutes = session.plannedMinutes,
+            endedAtMillis = session.endsAtMillis,
+        )
+        clearStoredFocus()
+    }
+
+    private fun clearStoredFocus() {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.clearFocus() }
         }
     }
 

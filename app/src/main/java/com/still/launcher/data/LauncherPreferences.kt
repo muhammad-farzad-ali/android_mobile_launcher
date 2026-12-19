@@ -19,11 +19,35 @@ enum class IconStyle {
     ORIGINAL,
 }
 
+data class BrainDumpNote(
+    val id: Long,
+    val text: String,
+    val createdAtMillis: Long,
+)
+
+data class FocusSession(
+    val startedAtMillis: Long,
+    val endsAtMillis: Long,
+    val plannedMinutes: Int,
+    val task: String = "",
+)
+
+data class FocusCompletion(
+    val task: String,
+    val plannedMinutes: Int,
+    val endedAtMillis: Long,
+)
+
 data class LauncherPreferences(
     val themeMode: ThemeMode = ThemeMode.INK,
     val iconStyle: IconStyle = IconStyle.MONO,
     val pinned: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
+    val nextStep: String = "",
+    val bareHome: Boolean = false,
+    val notes: List<BrainDumpNote> = emptyList(),
+    val activeFocus: FocusSession? = null,
+    val setupComplete: Boolean = false,
 )
 
 data class HomeRoleState(

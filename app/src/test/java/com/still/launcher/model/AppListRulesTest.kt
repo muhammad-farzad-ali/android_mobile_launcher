@@ -148,4 +148,18 @@ class AppListRulesTest {
         assertEquals(listOf("a", "b"), pruned.pinned)
         assertEquals(setOf("b"), pruned.hidden)
     }
+
+    @Test
+    fun toggleEssential_addsInSelectionOrderAndStopsAtLimit() {
+        var selected = emptyList<String>()
+        selected = AppListRules.toggleEssential(selected, "phone")
+        selected = AppListRules.toggleEssential(selected, "maps")
+        selected = AppListRules.toggleEssential(selected, "messages")
+        selected = AppListRules.toggleEssential(selected, "phone")
+        assertEquals(listOf("maps", "messages"), selected)
+
+        selected = listOf("a", "b", "c", "d")
+        assertEquals(selected, AppListRules.toggleEssential(selected, "e"))
+        assertEquals(listOf("a", "b", "d"), AppListRules.toggleEssential(selected, "c"))
+    }
 }
