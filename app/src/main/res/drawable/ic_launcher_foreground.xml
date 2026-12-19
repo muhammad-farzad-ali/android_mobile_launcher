@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A single point above a calm horizon. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,34 C60.08,34 65,38.92 65,45 C65,51.08 60.08,56 54,56 C47.92,56 43,51.08 43,45 C43,38.92 47.92,34 54,34 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M35,68 L73,68"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+</vector>
