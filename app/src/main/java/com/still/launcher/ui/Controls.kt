@@ -229,6 +229,7 @@ fun QuietTextField(
     maxLength: Int = 1000,
     autoFocus: Boolean = false,
     imeAction: ImeAction = ImeAction.Done,
+    onImeAction: (() -> Unit)? = null,
 ) {
     val colors = LocalStillColors.current
     val focusRequester = remember { FocusRequester() }
@@ -269,6 +270,10 @@ fun QuietTextField(
             onNext = { focusManager.clearFocus() },
             onGo = { focusManager.clearFocus() },
             onSend = { focusManager.clearFocus() },
+            onSearch = {
+                focusManager.clearFocus()
+                onImeAction?.invoke()
+            },
         ),
         decorationBox = { innerTextField ->
             Box(

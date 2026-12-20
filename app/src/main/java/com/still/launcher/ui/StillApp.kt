@@ -61,6 +61,8 @@ private enum class LauncherScreen {
     SETTINGS,
     BRAIN_DUMP,
     WORLD,
+    ADD_CLOCK,
+    ADD_WEATHER_CITY,
 }
 
 @Composable
@@ -78,6 +80,9 @@ fun StillApp(
     val focusCompletion by viewModel.focusCompletion.collectAsStateWithLifecycle()
     val weatherRefreshing by viewModel.weatherRefreshing.collectAsStateWithLifecycle()
     val weatherError by viewModel.weatherError.collectAsStateWithLifecycle()
+    val weatherSearchResults by viewModel.weatherSearchResults.collectAsStateWithLifecycle()
+    val weatherSearching by viewModel.weatherSearching.collectAsStateWithLifecycle()
+    val weatherSearchError by viewModel.weatherSearchError.collectAsStateWithLifecycle()
     val systemInDarkTheme = isSystemInDarkTheme()
     val colors = resolveStillColors(preferences.themeMode, systemInDarkTheme)
 
@@ -190,6 +195,7 @@ fun StillApp(
                 setupOpen = false
                 setupFirstRun = false
                 viewModel.dismissFocusCompletion()
+                viewModel.clearWeatherSearch()
             }
         }
 
@@ -230,6 +236,11 @@ fun StillApp(
                 restoreKey != null -> restoreKey = null
                 pauseKey != null -> pauseKey = null
                 actionKey != null -> actionKey = null
+                screen == LauncherScreen.ADD_CLOCK -> screen = LauncherScreen.WORLD
+                screen == LauncherScreen.ADD_WEATHER_CITY -> {
+                    viewModel.clearWeatherSearch()
+                    screen = LauncherScreen.WORLD
+                }
                 screen == LauncherScreen.WORLD -> screen = LauncherScreen.HOME
                 screen == LauncherScreen.BRAIN_DUMP -> screen = LauncherScreen.SETTINGS
                 screen == LauncherScreen.SETTINGS -> screen = LauncherScreen.DRAWER
@@ -338,11 +349,48 @@ fun StillApp(
                     )
 
                     LauncherScreen.WORLD -> WorldScreen(
+                        clocks = preferences.worldClocks,
+                        weatherCities = preferences.weatherCities,
                         weather = preferences.weather,
                         isRefreshing = weatherRefreshing,
                         weatherError = weatherError,
                         onRefresh = { viewModel.refreshWeather(force = true) },
+                        onAddClock = { screen = LauncherScreen.ADD_CLOCK },
+                        onRemoveClock = viewModel::removeWorldClock,
+                        onAddWeatherCity = {
+                            viewModel.clearWeatherSearch()
+                            screen = LauncherScreen.ADD_WEATHER_CITY
+                        },
+                        onRemoveWeatherCity = viewModel::removeWeatherCity,
                         onBack = { screen = LauncherScreen.HOME },
+                    )
+
+                    LauncherScreen.ADD_CLOCK -> AddClockScreen(
+                        existingZoneIds = remember(preferences.worldClocks) {
+                            preferences.worldClocks.asSequence().map { it.zoneId.id }.toSet()
+                        },
+                        onBack = { screen = LauncherScreen.WORLD },
+                        onAdd = { city ->
+                            viewModel.addWorldClock(city)
+                            screen = LauncherScreen.WORLD
+                        },
+                    )
+
+                    LauncherScreen.ADD_WEATHER_CITY -> AddWeatherCityScreen(
+                        existingCities = preferences.weatherCities,
+                        results = weatherSearchResults,
+                        isSearching = weatherSearching,
+                        error = weatherSearchError,
+                        onBack = {
+                            viewModel.clearWeatherSearch()
+                            screen = LauncherScreen.WORLD
+                        },
+                        onSearch = viewModel::searchWeatherCities,
+                        onAdd = { city ->
+                            viewModel.addWeatherCity(city)
+                            viewModel.clearWeatherSearch()
+                            screen = LauncherScreen.WORLD
+                        },
                     )
                 }
             }

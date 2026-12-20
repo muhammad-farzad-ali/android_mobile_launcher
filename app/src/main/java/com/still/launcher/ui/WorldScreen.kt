@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.still.launcher.data.WeatherCities
 import com.still.launcher.data.WeatherCity
 import com.still.launcher.data.WeatherKind
 import com.still.launcher.data.WeatherSnapshot
@@ -50,10 +49,16 @@ import java.util.Locale
 
 @Composable
 fun WorldScreen(
+    clocks: List<WorldCity>,
+    weatherCities: List<WeatherCity>,
     weather: Map<String, WeatherSnapshot>,
     isRefreshing: Boolean,
     weatherError: String?,
     onRefresh: () -> Unit,
+    onAddClock: () -> Unit,
+    onRemoveClock: (WorldCity) -> Unit,
+    onAddWeatherCity: () -> Unit,
+    onRemoveWeatherCity: (WeatherCity) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -66,7 +71,7 @@ fun WorldScreen(
     val uriHandler = LocalUriHandler.current
     val stacked = LocalDensity.current.fontScale >= 1.5f
 
-    val latestFetch = weather.values.maxOfOrNull { it.fetchedAtMillis }
+    val latestFetch = weatherCities.mapNotNull { weather[it.id]?.fetchedAtMillis }.maxOrNull()
     val updatedText = latestFetch?.let { stamp ->
         val clock = ClockFormatter.clock(
             now = Instant.ofEpochMilli(stamp).atZone(deviceZone),
@@ -111,22 +116,39 @@ fun WorldScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
         ) {
-            SectionLabel("Time zones")
-            GroupCard {
-                WorldClockRules.CITIES.forEachIndexed { index, city ->
-                    WorldClockRow(
-                        city = city,
-                        clock = WorldClockRules.format(
-                            instant = now.toInstant(),
-                            cityZone = city.zoneId,
-                            deviceZone = deviceZone,
-                            locale = locale,
-                            is24Hour = is24Hour,
-                        ),
-                        stacked = stacked,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 0.dp, top = 10.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WorldSectionTitle(text = "Time zones", modifier = Modifier.weight(1f))
+                IconButton(onClick = onAddClock) {
+                    StillGlyph(
+                        glyph = Glyph.PLUS,
+                        color = colors.text,
+                        contentDescription = "Add time zone",
                     )
-                    if (index < WorldClockRules.CITIES.lastIndex) {
-                        Hairline(startIndent = 18.dp)
+                }
+            }
+            GroupCard {
+                if (clocks.isEmpty()) {
+                    HintRow("No time zones yet. Tap + to add one.")
+                } else {
+                    clocks.forEachIndexed { index, city ->
+                        WorldClockRow(
+                            city = city,
+                            clock = WorldClockRules.format(
+                                instant = now.toInstant(),
+                                cityZone = city.zoneId,
+                                deviceZone = deviceZone,
+                                locale = locale,
+                                is24Hour = is24Hour,
+                            ),
+                            stacked = stacked,
+                            onRemove = { onRemoveClock(city) },
+                        )
+                        if (index < clocks.lastIndex) Hairline(startIndent = 18.dp)
                     }
                 }
             }
@@ -137,76 +159,107 @@ fun WorldScreen(
                     .padding(start = 4.dp, end = 0.dp, top = 10.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "WEATHER",
-                    modifier = Modifier.weight(1f),
-                    color = colors.muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 1.4.sp,
-                )
-                if (isRefreshing) {
-                    Text(
-                        text = "Refreshing…",
-                        modifier = Modifier.padding(end = 8.dp),
-                        color = colors.subtle,
-                        fontSize = 12.sp,
+                WorldSectionTitle(text = "Weather", modifier = Modifier.weight(1f))
+                IconButton(onClick = onAddWeatherCity) {
+                    StillGlyph(
+                        glyph = Glyph.PLUS,
+                        color = colors.text,
+                        contentDescription = "Add weather city",
                     )
-                } else {
-                    QuietAction(
-                        text = "Refresh",
-                        onClick = onRefresh,
-                        color = colors.accent,
-                    )
+                }
+                if (weatherCities.isNotEmpty()) {
+                    if (isRefreshing) {
+                        Text(
+                            text = "Refreshing…",
+                            modifier = Modifier.padding(end = 8.dp),
+                            color = colors.subtle,
+                            fontSize = 12.sp,
+                        )
+                    } else {
+                        QuietAction(
+                            text = "Refresh",
+                            onClick = onRefresh,
+                            color = colors.accent,
+                        )
+                    }
                 }
             }
 
-            WeatherCard(
-                city = WeatherCities.SIALKOT,
-                snapshot = weather[WeatherCities.SIALKOT.id],
-                isRefreshing = isRefreshing,
-                stacked = stacked,
-            )
-            Spacer(Modifier.height(12.dp))
-            WeatherCard(
-                city = WeatherCities.WEIMAR,
-                snapshot = weather[WeatherCities.WEIMAR.id],
-                isRefreshing = isRefreshing,
-                stacked = stacked,
-            )
+            if (weatherCities.isEmpty()) {
+                GroupCard {
+                    HintRow("No weather cities yet. Tap + to search for a city.")
+                }
+            } else {
+                weatherCities.forEachIndexed { index, city ->
+                    if (index > 0) Spacer(Modifier.height(12.dp))
+                    WeatherCard(
+                        city = city,
+                        snapshot = weather[city.id],
+                        isRefreshing = isRefreshing,
+                        stacked = stacked,
+                        onRemove = { onRemoveWeatherCity(city) },
+                    )
+                }
 
-            if (weatherError != null) {
-                Spacer(Modifier.height(10.dp))
+                if (weatherError != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = weatherError,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        color = colors.muted,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+                val attribution = buildString {
+                    append("Weather data by Open-Meteo.com")
+                    if (updatedText != null) append(" · Updated $updatedText")
+                }
                 Text(
-                    text = weatherError,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    color = colors.muted,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    text = attribution,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) {
+                            runCatching { uriHandler.openUri("https://open-meteo.com/") }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    color = colors.subtle,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    textAlign = TextAlign.Center,
                 )
             }
-
-            Spacer(Modifier.height(14.dp))
-            val attribution = buildString {
-                append("Weather data by Open-Meteo.com")
-                if (updatedText != null) append(" · Updated $updatedText")
-            }
-            Text(
-                text = attribution,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button) {
-                        runCatching { uriHandler.openUri("https://open-meteo.com/") }
-                    }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                color = colors.subtle,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                textAlign = TextAlign.Center,
-            )
         }
     }
+}
+
+@Composable
+private fun WorldSectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text.uppercase(),
+        modifier = modifier,
+        color = LocalStillColors.current.muted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.4.sp,
+    )
+}
+
+@Composable
+private fun HintRow(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+        color = LocalStillColors.current.muted,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+    )
 }
 
 @Composable
@@ -232,6 +285,7 @@ private fun WorldClockRow(
     city: WorldCity,
     clock: WorldClockText,
     stacked: Boolean,
+    onRemove: () -> Unit,
 ) {
     val colors = LocalStillColors.current
 
@@ -239,21 +293,32 @@ private fun WorldClockRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
         ) {
-            Text(
-                text = city.name,
-                color = colors.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = city.country,
-                color = colors.subtle,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = city.name,
+                        color = colors.text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = city.country,
+                        color = colors.subtle,
+                        fontSize = 12.sp,
+                    )
+                }
+                IconButton(onClick = onRemove) {
+                    StillGlyph(
+                        glyph = Glyph.CLOSE,
+                        modifier = Modifier.size(15.dp),
+                        color = colors.subtle,
+                        contentDescription = "Remove ${city.name}",
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = clock.time,
@@ -288,7 +353,7 @@ private fun WorldClockRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -297,15 +362,19 @@ private fun WorldClockRow(
                 color = colors.text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = city.country,
                 color = colors.subtle,
                 fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
@@ -337,6 +406,14 @@ private fun WorldClockRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        IconButton(onClick = onRemove) {
+            StillGlyph(
+                glyph = Glyph.CLOSE,
+                modifier = Modifier.size(15.dp),
+                color = colors.subtle,
+                contentDescription = "Remove ${city.name}",
+            )
+        }
     }
 }
 
@@ -346,6 +423,7 @@ private fun WeatherCard(
     snapshot: WeatherSnapshot?,
     isRefreshing: Boolean,
     stacked: Boolean,
+    onRemove: () -> Unit,
 ) {
     val colors = LocalStillColors.current
     val condition = snapshot?.let { WeatherRules.condition(it.weatherCode) }
@@ -355,6 +433,7 @@ private fun WeatherCard(
         isRefreshing -> "Loading weather…"
         else -> "Not loaded"
     }
+    val subtitle = citySubtitle(city)
 
     GroupCard {
         if (stacked) {
@@ -368,22 +447,34 @@ private fun WeatherCard(
                             color = colors.text,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = city.country,
+                            text = subtitle,
                             color = colors.subtle,
                             fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onRemove) {
+                        StillGlyph(
+                            glyph = Glyph.CLOSE,
+                            modifier = Modifier.size(15.dp),
+                            color = colors.subtle,
+                            contentDescription = "Remove ${city.name}",
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 if (snapshot != null) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = "${WeatherRules.roundCelsius(snapshot.temperatureC)}°",
                             color = colors.text,
-                            fontSize = 32.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.Light,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                         )
@@ -420,8 +511,10 @@ private fun WeatherCard(
             }
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.Top,
             ) {
                 WeatherIconBox(glyph = glyph, active = snapshot != null)
                 Spacer(Modifier.width(14.dp))
@@ -433,21 +526,35 @@ private fun WeatherCard(
                                 color = colors.text,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = city.country,
+                                text = subtitle,
                                 color = colors.subtle,
                                 fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        if (snapshot != null) {
+                        IconButton(onClick = onRemove) {
+                            StillGlyph(
+                                glyph = Glyph.CLOSE,
+                                modifier = Modifier.size(15.dp),
+                                color = colors.subtle,
+                                contentDescription = "Remove ${city.name}",
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    if (snapshot != null) {
+                        Row(verticalAlignment = Alignment.Bottom) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = "${WeatherRules.roundCelsius(snapshot.temperatureC)}°",
                                     color = colors.text,
-                                    fontSize = 32.sp,
+                                    fontSize = 30.sp,
                                     fontWeight = FontWeight.Light,
                                     style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
@@ -459,28 +566,32 @@ private fun WeatherCard(
                                     fontWeight = FontWeight.Medium,
                                 )
                             }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = condition?.label.orEmpty(),
+                                    color = colors.muted,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                highLowLabel(snapshot)?.let { label ->
+                                    Text(
+                                        text = label,
+                                        color = colors.subtle,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    } else {
                         Text(
-                            text = condition?.label ?: placeholder.orEmpty(),
-                            modifier = Modifier.weight(1f),
+                            text = placeholder.orEmpty(),
                             color = colors.muted,
                             fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
-                        snapshot?.let { highLowLabel(it) }?.let { label ->
-                            Text(
-                                text = label,
-                                modifier = Modifier.padding(start = 8.dp),
-                                color = colors.subtle,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                            )
-                        }
                     }
                 }
             }
@@ -507,6 +618,11 @@ private fun WeatherIconBox(glyph: Glyph, active: Boolean) {
         )
     }
 }
+
+private fun citySubtitle(city: WeatherCity): String = listOfNotNull(
+    city.country.takeIf { it.isNotBlank() },
+    city.region?.takeIf { it.isNotBlank() },
+).joinToString(" · ")
 
 private fun highLowLabel(snapshot: WeatherSnapshot): String? {
     val high = snapshot.highC ?: return null

@@ -237,7 +237,7 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Still 1.2.0",
+                        text = "Still 1.3.0",
                         color = colors.muted,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
