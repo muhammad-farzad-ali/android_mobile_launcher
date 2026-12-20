@@ -26,11 +26,16 @@ import com.still.launcher.data.IconStyle
 import com.still.launcher.data.LauncherPreferences
 import com.still.launcher.data.PreferencesRepository
 import com.still.launcher.data.ThemeMode
+import com.still.launcher.data.WeatherCities
+import com.still.launcher.data.WeatherService
+import com.still.launcher.data.WeatherSnapshot
 import com.still.launcher.model.AppListRules
 import com.still.launcher.model.FocusRules
 import com.still.launcher.model.PinResult
 import com.still.launcher.model.RestoredFocus
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +52,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val launcherApps: LauncherApps? =
         application.getSystemService(LauncherApps::class.java)
     private val preferencesRepository = PreferencesRepository(application)
+    private val weatherService = WeatherService()
 
     private val _preferencesLoaded = MutableStateFlow(false)
     val preferencesLoaded: StateFlow<Boolean> = _preferencesLoaded.asStateFlow()
@@ -74,6 +80,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _focusCompletion = MutableStateFlow<FocusCompletion?>(null)
     val focusCompletion: StateFlow<FocusCompletion?> = _focusCompletion.asStateFlow()
     private var focusJob: Job? = null
+
+    private val _weatherRefreshing = MutableStateFlow(false)
+    val weatherRefreshing: StateFlow<Boolean> = _weatherRefreshing.asStateFlow()
+
+    private val _weatherError = MutableStateFlow<String?>(null)
+    val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
 
     private val iconCache = LruCache<String, Drawable>(128)
     private var launchableByKey: Map<String, LauncherActivityInfo> = emptyMap()
@@ -385,6 +397,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching { preferencesRepository.clearFocus() }
         }
+    }
+
+
+    /**
+     * Refreshes both cities from Open-Meteo. Opening World calls this with [force] false, which
+     * skips the network while the cached readings are under 30 minutes old. Failures leave any
+     * cached readings in place and surface a quiet message on the World screen.
+     */
+    fun refreshWeather(force: Boolean = false) {
+        if (_weatherRefreshing.value) return
+        val cached = preferences.value.weather
+        val now = System.currentTimeMillis()
+        val needsRefresh = force || WeatherCities.ALL.any { city ->
+            val snapshot = cached[city.id]
+            snapshot == null || now - snapshot.fetchedAtMillis > WEATHER_MAX_AGE_MILLIS
+        }
+        if (!needsRefresh) {
+            _weatherError.value = null
+            return
+        }
+
+        _weatherRefreshing.value = true
+        _weatherError.value = null
+        viewModelScope.launch {
+            val results = WeatherCities.ALL.map { city ->
+                async { city to weatherService.fetch(city) }
+            }.awaitAll()
+
+            var fetchFailures = 0
+            var saveFailures = 0
+            results.forEach { (_, result) ->
+                result.onFailure { fetchFailures++ }
+                    .onSuccess { snapshot ->
+                        runCatching { preferencesRepository.saveWeather(snapshot) }
+                            .onFailure { saveFailures++ }
+                    }
+            }
+
+            val hasCache = preferences.value.weather.isNotEmpty()
+            _weatherError.value = when {
+                fetchFailures == results.size -> if (hasCache) {
+                    "Couldn't refresh weather. Showing saved data."
+                } else {
+                    "Weather unavailable. Check your connection."
+                }
+                fetchFailures > 0 -> "Some weather couldn't refresh."
+                saveFailures > 0 -> "Couldn't save weather data."
+                else -> null
+            }
+            _weatherRefreshing.value = false
+        }
+    }
+
+    private companion object {
+        const val WEATHER_MAX_AGE_MILLIS = 30 * 60 * 1000L
     }
 
     fun setThemeMode(mode: ThemeMode) {

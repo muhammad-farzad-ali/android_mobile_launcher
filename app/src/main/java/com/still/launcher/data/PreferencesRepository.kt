@@ -42,6 +42,7 @@ class PreferencesRepository(private val context: Context) {
         val focusEnds = longPreferencesKey("focus_ends")
         val focusMinutes = intPreferencesKey("focus_minutes")
         val focusTask = stringPreferencesKey("focus_task")
+        val weather = stringPreferencesKey("weather_cache")
     }
 
     val preferences: Flow<LauncherPreferences> = context.stillDataStore.data
@@ -76,6 +77,7 @@ class PreferencesRepository(private val context: Context) {
             activeFocus = activeFocus,
             // Upgrades from 1.0 already have stored preferences, so they skip first-run setup.
             setupComplete = raw[Keys.setupComplete] ?: hasStoredState,
+            weather = WeatherCodec.decode(raw[Keys.weather]),
         )
     }
 
@@ -146,6 +148,13 @@ class PreferencesRepository(private val context: Context) {
             raw.remove(Keys.focusEnds)
             raw.remove(Keys.focusMinutes)
             raw.remove(Keys.focusTask)
+        }
+    }
+
+    suspend fun saveWeather(snapshot: WeatherSnapshot) {
+        context.stillDataStore.edit { raw ->
+            val current = WeatherCodec.decode(raw[Keys.weather])
+            raw[Keys.weather] = WeatherCodec.encode(current + (snapshot.cityId to snapshot))
         }
     }
 

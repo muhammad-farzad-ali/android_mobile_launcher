@@ -3,11 +3,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Still requests no user-granted permissions: no INTERNET, no notification access,
-        no usage stats, no accessibility service and no device admin. (AndroidX adds one
-        signature-level permission to protect its own dynamic broadcast receivers.)
-        LauncherApps gives a home app the launchable apps it needs.
+        INTERNET is the only normal permission. It is used solely for the fixed-city weather
+        request to Open-Meteo when the World screen is opened or refreshed. Still asks for no
+        runtime permissions: no location, notifications, usage stats, accessibility, device
+        admin or storage. (AndroidX adds one signature-level permission to protect its own
+        dynamic broadcast receivers.) LauncherApps gives a home app the launchable apps it needs.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

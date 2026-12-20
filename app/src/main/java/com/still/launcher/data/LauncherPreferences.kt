@@ -57,6 +57,7 @@ data class LauncherPreferences(
     val notes: List<BrainDumpNote> = emptyList(),
     val activeFocus: FocusSession? = null,
     val setupComplete: Boolean = false,
+    val weather: Map<String, WeatherSnapshot> = emptyMap(),
 )
 
 data class HomeRoleState(
