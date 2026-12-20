@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +59,7 @@ private enum class LauncherScreen {
     HOME,
     DRAWER,
     SETTINGS,
+    BRAIN_DUMP,
 }
 
 @Composable
@@ -66,15 +68,24 @@ fun StillApp(
     homeResetEvents: Flow<Unit>,
     onExitPreview: () -> Unit,
 ) {
+    val preferencesLoaded by viewModel.preferencesLoaded.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val role by viewModel.homeRole.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val activeFocus by viewModel.activeFocus.collectAsStateWithLifecycle()
+    val focusCompletion by viewModel.focusCompletion.collectAsStateWithLifecycle()
     val systemInDarkTheme = isSystemInDarkTheme()
     val colors = resolveStillColors(preferences.themeMode, systemInDarkTheme)
 
     StillTheme(colors = colors) {
         SystemBarsEffect(isLight = colors.isLight)
+
+        if (!preferencesLoaded) {
+            // Avoid flashing first-run setup before the local preferences have been read.
+            Box(modifier = Modifier.fillMaxSize().background(colors.background))
+            return@StillTheme
+        }
 
         val context = LocalContext.current
         var screen by rememberSaveable { mutableStateOf(LauncherScreen.HOME) }
@@ -82,6 +93,13 @@ fun StillApp(
         var actionKey by rememberSaveable { mutableStateOf<String?>(null) }
         var pauseKey by rememberSaveable { mutableStateOf<String?>(null) }
         var restoreKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var nextStepSheetOpen by rememberSaveable { mutableStateOf(false) }
+        var captureSheetOpen by rememberSaveable { mutableStateOf(false) }
+        var focusSheetOpen by rememberSaveable { mutableStateOf(false) }
+        var deleteNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
+        var setupOpen by rememberSaveable { mutableStateOf(false) }
+        var setupFirstRun by rememberSaveable { mutableStateOf(false) }
+        var setupAutoChecked by rememberSaveable { mutableStateOf(false) }
 
         val loadIcon = remember(viewModel) { viewModel::iconFor }
         val appsByKey = remember(apps) { apps.associateBy { it.key } }
@@ -98,6 +116,9 @@ fun StillApp(
         }
         val pausedApps = remember(apps, preferences.hidden) {
             apps.filter { it.key in preferences.hidden }
+        }
+        val setupApps = remember(apps, preferences.hidden) {
+            apps.filter { it.key !in preferences.hidden }
         }
 
         val roleLauncher = rememberLauncherForActivityResult(
@@ -132,6 +153,18 @@ fun StillApp(
             viewModel.refreshApps()
         }
 
+        // First launch opens the one-time essentials picker. Upgrades from 1.0 already have
+        // stored preferences, which count as setup complete.
+        LaunchedEffect(preferencesLoaded, preferences.setupComplete) {
+            if (!setupAutoChecked) {
+                setupAutoChecked = true
+                if (!preferences.setupComplete) {
+                    setupFirstRun = true
+                    setupOpen = true
+                }
+            }
+        }
+
         // Pressing Home (or opening Still from its icon) always lands on the home screen.
         LaunchedEffect(homeResetEvents) {
             homeResetEvents.collect {
@@ -140,6 +173,13 @@ fun StillApp(
                 actionKey = null
                 pauseKey = null
                 restoreKey = null
+                nextStepSheetOpen = false
+                captureSheetOpen = false
+                focusSheetOpen = false
+                deleteNoteId = null
+                setupOpen = false
+                setupFirstRun = false
+                viewModel.dismissFocusCompletion()
             }
         }
 
@@ -158,12 +198,29 @@ fun StillApp(
         LaunchedEffect(restoreKey, appsByKey) {
             if (restoreKey != null && restoreKey !in appsByKey) restoreKey = null
         }
+        LaunchedEffect(deleteNoteId, preferences.notes) {
+            val id = deleteNoteId
+            if (id != null && preferences.notes.none { it.id == id }) deleteNoteId = null
+        }
+
+        val closeSetup: () -> Unit = {
+            if (setupFirstRun) viewModel.skipSetup()
+            setupOpen = false
+            setupFirstRun = false
+        }
 
         BackHandler(enabled = true) {
             when {
+                focusCompletion != null -> viewModel.dismissFocusCompletion()
+                deleteNoteId != null -> deleteNoteId = null
+                nextStepSheetOpen -> nextStepSheetOpen = false
+                captureSheetOpen -> captureSheetOpen = false
+                focusSheetOpen -> focusSheetOpen = false
+                setupOpen -> closeSetup()
                 restoreKey != null -> restoreKey = null
                 pauseKey != null -> pauseKey = null
                 actionKey != null -> actionKey = null
+                screen == LauncherScreen.BRAIN_DUMP -> screen = LauncherScreen.SETTINGS
                 screen == LauncherScreen.SETTINGS -> screen = LauncherScreen.DRAWER
                 screen == LauncherScreen.DRAWER -> {
                     query = ""
@@ -178,7 +235,9 @@ fun StillApp(
         Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
             AnimatedContent(
                 targetState = screen,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (setupOpen) Modifier.clearAndSetSemantics {} else Modifier),
                 transitionSpec = {
                     if (targetState.ordinal > initialState.ordinal) {
                         (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 26 }) togetherWith
@@ -193,6 +252,9 @@ fun StillApp(
                 when (current) {
                     LauncherScreen.HOME -> HomeScreen(
                         pinnedApps = pinnedApps,
+                        nextStep = preferences.nextStep,
+                        bareHome = preferences.bareHome,
+                        activeFocus = activeFocus,
                         iconStyle = preferences.iconStyle,
                         role = role,
                         onOpenDrawer = {
@@ -202,6 +264,9 @@ fun StillApp(
                         onLaunchApp = { app -> viewModel.launchApp(app) },
                         onAppLongPress = { app -> actionKey = app.key },
                         onSetDefault = requestDefaultHome,
+                        onEditNextStep = { nextStepSheetOpen = true },
+                        onStartFocus = { focusSheetOpen = true },
+                        onEndFocus = viewModel::endFocus,
                         loadIcon = loadIcon,
                     )
 
@@ -224,6 +289,7 @@ fun StillApp(
                             query = ""
                             screen = LauncherScreen.HOME
                         },
+                        onOpenBrainDump = { captureSheetOpen = true },
                         onOpenSettings = { screen = LauncherScreen.SETTINGS },
                     )
 
@@ -231,17 +297,56 @@ fun StillApp(
                         role = role,
                         pinnedApps = pinnedApps,
                         pausedApps = pausedApps,
+                        nextStep = preferences.nextStep,
+                        notesCount = preferences.notes.size,
+                        bareHome = preferences.bareHome,
                         iconStyle = preferences.iconStyle,
                         themeMode = preferences.themeMode,
                         loadIcon = loadIcon,
                         onBack = { screen = LauncherScreen.DRAWER },
                         onSetDefault = requestDefaultHome,
-                        onUnpin = { app -> viewModel.unpinApp(app.key) },
+                        onEditEssentials = {
+                            setupFirstRun = false
+                            setupOpen = true
+                        },
+                        onBareHomeChange = viewModel::setBareHome,
+                        onEditNextStep = { nextStepSheetOpen = true },
+                        onOpenBrainDump = { screen = LauncherScreen.BRAIN_DUMP },
                         onRestoreRequest = { app -> restoreKey = app.key },
                         onThemeChange = viewModel::setThemeMode,
                         onIconStyleChange = viewModel::setIconStyle,
                     )
+
+                    LauncherScreen.BRAIN_DUMP -> BrainDumpScreen(
+                        notes = preferences.notes,
+                        onBack = { screen = LauncherScreen.SETTINGS },
+                        onCapture = { captureSheetOpen = true },
+                        onShare = viewModel::shareNote,
+                        onDeleteRequest = { note -> deleteNoteId = note.id },
+                    )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = setupOpen,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                EssentialsSetupScreen(
+                    apps = setupApps,
+                    initialSelection = activePinKeys,
+                    isFirstRun = setupFirstRun,
+                    iconStyle = preferences.iconStyle,
+                    loadIcon = loadIcon,
+                    onApply = { keys ->
+                        val announce = !setupFirstRun
+                        setupOpen = false
+                        setupFirstRun = false
+                        viewModel.saveEssentials(keys, announce)
+                    },
+                    onSkip = closeSetup,
+                )
             }
 
             val actionApp = actionKey?.let { appsByKey[it] }
@@ -301,6 +406,66 @@ fun StillApp(
                 )
             }
 
+            val deleteTarget = deleteNoteId?.let { id -> preferences.notes.firstOrNull { it.id == id } }
+            if (deleteTarget != null) {
+                ConfirmDialog(
+                    title = "Delete this thought?",
+                    body = "It will be removed from this phone. This can't be undone.",
+                    confirmLabel = "Delete thought",
+                    onConfirm = {
+                        deleteNoteId = null
+                        viewModel.deleteNote(deleteTarget.id)
+                    },
+                    onDismiss = { deleteNoteId = null },
+                )
+            }
+
+            if (nextStepSheetOpen) {
+                NextStepSheet(
+                    current = preferences.nextStep,
+                    onDismiss = { nextStepSheetOpen = false },
+                    onSave = { text ->
+                        nextStepSheetOpen = false
+                        viewModel.setNextStep(text)
+                    },
+                )
+            }
+
+            if (captureSheetOpen) {
+                BrainDumpCaptureSheet(
+                    savedCount = preferences.notes.size,
+                    onDismiss = { captureSheetOpen = false },
+                    onSave = { text ->
+                        captureSheetOpen = false
+                        viewModel.addNote(text)
+                    },
+                    onViewSaved = {
+                        captureSheetOpen = false
+                        screen = LauncherScreen.BRAIN_DUMP
+                    },
+                )
+            }
+
+            if (focusSheetOpen) {
+                FocusSheet(
+                    initialTask = preferences.nextStep,
+                    onDismiss = { focusSheetOpen = false },
+                    onStart = { minutes, task ->
+                        focusSheetOpen = false
+                        viewModel.startFocus(minutes, task)
+                    },
+                )
+            }
+
+            val completion = focusCompletion
+            if (completion != null) {
+                FocusCompleteDialog(
+                    completion = completion,
+                    onDone = viewModel::dismissFocusCompletion,
+                    onExtend = viewModel::extendFocus,
+                )
+            }
+
             var lastMessage by remember { mutableStateOf("") }
             LaunchedEffect(message) {
                 message?.let { lastMessage = it }
@@ -312,18 +477,20 @@ fun StillApp(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                    // Keep transient messages above the Focus / Apps pills so they never
+                    // cover the controls on the home screen.
+                    .padding(start = 24.dp, end = 24.dp, bottom = 88.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
-                        .background(colors.text)
+                        .background(colors.accent)
                         .semantics { liveRegion = LiveRegionMode.Polite }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     Text(
                         text = message ?: lastMessage,
-                        color = colors.background,
+                        color = colors.onAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         lineHeight = 18.sp,

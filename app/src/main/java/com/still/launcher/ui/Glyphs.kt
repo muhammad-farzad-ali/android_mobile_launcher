@@ -33,6 +33,9 @@ enum class Glyph {
     PAUSE,
     INFO,
     CHECK,
+    NOTE,
+    PLUS,
+    TIMER,
 }
 
 @Composable
@@ -161,6 +164,39 @@ private fun DrawScope.drawGlyph(
                 lineTo(19f, 7.5f)
             }
             drawPath(path, color, style = line)
+        }
+
+        Glyph.NOTE -> {
+            val outline = Path().apply {
+                moveTo(6f, 3.8f)
+                lineTo(14.2f, 3.8f)
+                lineTo(18.2f, 7.8f)
+                lineTo(18.2f, 20.2f)
+                lineTo(6f, 20.2f)
+                close()
+            }
+            drawPath(outline, color, style = line)
+            val fold = Path().apply {
+                moveTo(14.2f, 3.8f)
+                lineTo(14.2f, 7.8f)
+                lineTo(18.2f, 7.8f)
+            }
+            drawPath(fold, color, style = line)
+            drawLine(color, Offset(9f, 12.4f), Offset(15.2f, 12.4f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(9f, 16f), Offset(13.2f, 16f), stroke, StrokeCap.Round)
+        }
+
+        Glyph.PLUS -> {
+            drawLine(color, Offset(12f, 5f), Offset(12f, 19f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(5f, 12f), Offset(19f, 12f), stroke, StrokeCap.Round)
+        }
+
+        Glyph.TIMER -> {
+            drawCircle(color, 7.4f, Offset(12f, 13.2f), style = line)
+            drawLine(color, Offset(10f, 3.6f), Offset(14f, 3.6f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(12f, 3.6f), Offset(12f, 5.8f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(12f, 13.2f), Offset(12f, 9.4f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(12f, 13.2f), Offset(14.8f, 13.2f), stroke, StrokeCap.Round)
         }
     }
 }

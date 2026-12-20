@@ -36,4 +36,17 @@ class ClockFormatterTest {
             ClockFormatter.date(at(2026, 12, 19, 10, 42), locale),
         )
     }
+
+    @Test
+    fun noteTimestamp_formatsDateAndTimeForTheSystemPreference() {
+        val instant = at(2026, 12, 19, 16, 18).toInstant().toEpochMilli()
+        assertEquals(
+            "19 Dec · 16:18",
+            ClockFormatter.noteTimestamp(instant, zone, locale, is24Hour = true),
+        )
+        assertEquals(
+            "19 Dec · 4:18 PM",
+            ClockFormatter.noteTimestamp(instant, zone, locale, is24Hour = false),
+        )
+    }
 }

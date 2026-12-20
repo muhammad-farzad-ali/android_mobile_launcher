@@ -7,8 +7,17 @@ enum class ThemeMode {
     /** Warm off-white monochrome. */
     PAPER,
 
-    /** Follow Android's dark theme setting, still strictly monochrome. */
+    /** Follow Android's dark theme setting, using Ink or Paper. */
     SYSTEM,
+
+    /** Tokyo Night (Night): deep navy with a soft blue accent. */
+    TOKYO_NIGHT,
+
+    /** Catppuccin (Mocha): muted dark violet with a mauve accent. */
+    CATPPUCCIN,
+
+    /** Dracula: charcoal with a purple accent. */
+    DRACULA,
 }
 
 enum class IconStyle {

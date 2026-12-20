@@ -1,8 +1,10 @@
 package com.still.launcher.ui
 
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -19,6 +21,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -27,7 +32,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,18 +52,34 @@ fun SettingsScreen(
     role: HomeRoleState,
     pinnedApps: List<AppEntry>,
     pausedApps: List<AppEntry>,
+    nextStep: String,
+    notesCount: Int,
+    bareHome: Boolean,
     iconStyle: IconStyle,
     themeMode: ThemeMode,
     loadIcon: (AppEntry) -> Drawable?,
     onBack: () -> Unit,
     onSetDefault: () -> Unit,
-    onUnpin: (AppEntry) -> Unit,
+    onEditEssentials: () -> Unit,
+    onBareHomeChange: (Boolean) -> Unit,
+    onEditNextStep: () -> Unit,
+    onOpenBrainDump: () -> Unit,
     onRestoreRequest: (AppEntry) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onIconStyleChange: (IconStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStillColors.current
+    val essentialsSummary = if (pinnedApps.isEmpty()) {
+        "Nothing pinned yet."
+    } else {
+        pinnedApps.joinToString(", ") { it.label }
+    }
+    val notesSummary = when (notesCount) {
+        0 -> "Nothing saved."
+        1 -> "1 saved thought."
+        else -> "$notesCount saved thoughts."
+    }
 
     Column(
         modifier = modifier
@@ -79,6 +104,8 @@ fun SettingsScreen(
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.4).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -91,26 +118,41 @@ fun SettingsScreen(
                 HomeRoleCard(role = role, onSetDefault = onSetDefault)
             }
 
-            item(key = "pinned") {
-                SectionLabel("Pinned to home")
+            item(key = "home") {
+                SectionLabel("Home")
                 GroupCard {
-                    if (pinnedApps.isEmpty()) {
-                        HintText("Nothing pinned yet. Long-press an app in the drawer and choose Pin to home.")
-                    } else {
-                        Column {
-                            pinnedApps.forEachIndexed { index, app ->
-                                SettingsAppRow(
-                                    app = app,
-                                    iconStyle = iconStyle,
-                                    loadIcon = loadIcon,
-                                    actionLabel = "Unpin",
-                                    actionColor = colors.muted,
-                                    onAction = { onUnpin(app) },
-                                )
-                                if (index < pinnedApps.lastIndex) Hairline(startIndent = 60.dp)
-                            }
-                        }
-                    }
+                    SettingsActionRow(
+                        title = "Essentials",
+                        supporting = essentialsSummary,
+                        actionLabel = "Edit",
+                        onAction = onEditEssentials,
+                    )
+                    Hairline()
+                    SettingsToggleRow(
+                        title = "Bare home",
+                        supporting = "Hide pinned apps and Next step. The clock, Focus and Apps stay.",
+                        checked = bareHome,
+                        onCheckedChange = onBareHomeChange,
+                    )
+                }
+            }
+
+            item(key = "quiet-tools") {
+                SectionLabel("Quiet tools")
+                GroupCard {
+                    SettingsActionRow(
+                        title = "One Next Step",
+                        supporting = nextStep.ifBlank { "Nothing set." },
+                        actionLabel = if (nextStep.isBlank()) "Set" else "Edit",
+                        onAction = onEditNextStep,
+                    )
+                    Hairline()
+                    SettingsActionRow(
+                        title = "Brain dump",
+                        supporting = notesSummary,
+                        actionLabel = "View",
+                        onAction = onOpenBrainDump,
+                    )
                 }
             }
 
@@ -122,13 +164,11 @@ fun SettingsScreen(
                     } else {
                         Column {
                             pausedApps.forEachIndexed { index, app ->
-                                SettingsAppRow(
+                                PausedAppRow(
                                     app = app,
                                     iconStyle = iconStyle,
                                     loadIcon = loadIcon,
-                                    actionLabel = "Restore",
-                                    actionColor = colors.text,
-                                    onAction = { onRestoreRequest(app) },
+                                    onRestore = { onRestoreRequest(app) },
                                 )
                                 if (index < pausedApps.lastIndex) Hairline(startIndent = 60.dp)
                             }
@@ -148,18 +188,14 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Monochrome in every mode. Ink is the default.",
+                        text = "Ink is the monochrome default. Other themes add colour to the " +
+                            "background and controls.",
                         color = colors.muted,
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(12.dp))
-                    SegmentedControl(
-                        options = listOf(
-                            ThemeMode.INK to "Ink",
-                            ThemeMode.PAPER to "Paper",
-                            ThemeMode.SYSTEM to "System",
-                        ),
+                    ThemeChooser(
                         selected = themeMode,
                         onSelect = onThemeChange,
                     )
@@ -201,7 +237,7 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Still 1.0.0",
+                        text = "Still 1.1.0",
                         color = colors.muted,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -251,6 +287,87 @@ private fun HintText(text: String) {
 }
 
 @Composable
+private fun SettingsActionRow(
+    title: String,
+    supporting: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    val colors = LocalStillColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = supporting,
+                color = colors.muted,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        QuietAction(
+            text = actionLabel,
+            onClick = onAction,
+            color = colors.accent,
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    supporting: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = LocalStillColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = supporting,
+                color = colors.muted,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        StillSwitch(checked = checked)
+    }
+}
+
+@Composable
 private fun HomeRoleCard(
     role: HomeRoleState,
     onSetDefault: () -> Unit,
@@ -263,10 +380,10 @@ private fun HomeRoleCard(
                     .padding(top = 1.dp)
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(if (role.isDefaultHome) colors.text else Color.Transparent)
+                    .background(if (role.isDefaultHome) colors.accent else Color.Transparent)
                     .border(
                         width = 1.5.dp,
-                        color = if (role.isDefaultHome) colors.text else colors.lineStrong,
+                        color = if (role.isDefaultHome) colors.accent else colors.lineStrong,
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -275,7 +392,7 @@ private fun HomeRoleCard(
                     StillGlyph(
                         glyph = Glyph.CHECK,
                         modifier = Modifier.size(14.dp),
-                        color = colors.background,
+                        color = colors.onAccent,
                     )
                 }
             }
@@ -327,13 +444,11 @@ private fun HomeRoleCard(
 }
 
 @Composable
-private fun SettingsAppRow(
+private fun PausedAppRow(
     app: AppEntry,
     iconStyle: IconStyle,
     loadIcon: (AppEntry) -> Drawable?,
-    actionLabel: String,
-    actionColor: Color,
-    onAction: () -> Unit,
+    onRestore: () -> Unit,
 ) {
     val colors = LocalStillColors.current
     Row(
@@ -362,9 +477,134 @@ private fun SettingsAppRow(
         )
         Spacer(Modifier.width(4.dp))
         QuietAction(
-            text = actionLabel,
-            onClick = onAction,
-            color = actionColor,
+            text = "Restore",
+            onClick = onRestore,
+            color = colors.accent,
         )
+    }
+}
+
+@Composable
+private fun ThemeChooser(
+    selected: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+) {
+    val options = listOf(
+        ThemeMode.INK to "Ink",
+        ThemeMode.PAPER to "Paper",
+        ThemeMode.TOKYO_NIGHT to "Tokyo Night",
+        ThemeMode.CATPPUCCIN to "Catppuccin",
+        ThemeMode.DRACULA to "Dracula",
+        ThemeMode.SYSTEM to "System",
+    )
+    // At large system font sizes a single column keeps every theme name readable.
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    val rows = if (stacked) options.map { listOf(it) } else options.chunked(2)
+
+    Column(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        rows.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { (mode, label) ->
+                    ThemeOption(
+                        mode = mode,
+                        label = label,
+                        selected = mode == selected,
+                        onClick = { onSelect(mode) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeOption(
+    mode: ThemeMode,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalStillColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) colors.background else Color.Transparent)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) colors.accent else colors.line,
+                shape = shape,
+            )
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemeSwatch(mode = mode)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            color = if (selected) colors.text else colors.muted,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ThemeSwatch(mode: ThemeMode) {
+    val current = LocalStillColors.current
+    val preview = when (mode) {
+        ThemeMode.INK -> InkColors
+        ThemeMode.PAPER -> PaperColors
+        ThemeMode.TOKYO_NIGHT -> TokyoNightColors
+        ThemeMode.CATPPUCCIN -> CatppuccinColors
+        ThemeMode.DRACULA -> DraculaColors
+        ThemeMode.SYSTEM -> null
+    }
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val radius = size.minDimension / 2f
+        val borderWidth = 1.dp.toPx()
+        if (preview != null) {
+            drawCircle(color = preview.background, radius = radius)
+            drawCircle(
+                color = preview.accent,
+                radius = radius * 0.28f,
+                center = center,
+            )
+            drawCircle(
+                color = preview.lineStrong,
+                radius = radius - borderWidth / 2f,
+                style = Stroke(width = borderWidth),
+            )
+        } else {
+            drawCircle(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(InkColors.background, PaperColors.background),
+                ),
+                radius = radius,
+            )
+            drawCircle(color = current.accent, radius = radius * 0.28f, center = center)
+            drawCircle(
+                color = current.lineStrong,
+                radius = radius - borderWidth / 2f,
+                style = Stroke(width = borderWidth),
+            )
+        }
     }
 }

@@ -63,6 +63,7 @@ fun DrawerScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onClose: () -> Unit,
+    onOpenBrainDump: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -117,6 +118,13 @@ fun DrawerScreen(
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.4).sp,
             )
+            IconButton(onClick = onOpenBrainDump) {
+                StillGlyph(
+                    glyph = Glyph.NOTE,
+                    color = colors.text,
+                    contentDescription = "Brain dump",
+                )
+            }
             IconButton(onClick = onOpenSettings) {
                 StillGlyph(
                     glyph = Glyph.SETTINGS,
@@ -356,7 +364,7 @@ private fun DrawerAppRow(
             StillGlyph(
                 glyph = Glyph.BOOKMARK_FILLED,
                 modifier = Modifier.size(14.dp),
-                color = colors.subtle,
+                color = colors.accent,
                 contentDescription = "Pinned",
             )
         }

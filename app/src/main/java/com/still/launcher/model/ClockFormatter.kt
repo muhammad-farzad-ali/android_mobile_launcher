@@ -1,5 +1,7 @@
 package com.still.launcher.model
 
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -26,4 +28,18 @@ object ClockFormatter {
         DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)
             .format(now)
             .uppercase(locale)
+
+    /** Compact timestamp for saved brain-dump thoughts, e.g. "19 Dec · 16:18". */
+    fun noteTimestamp(
+        epochMillis: Long,
+        zone: ZoneId,
+        locale: Locale,
+        is24Hour: Boolean,
+    ): String {
+        val time = Instant.ofEpochMilli(epochMillis).atZone(zone)
+        val datePart = DateTimeFormatter.ofPattern("d MMM", locale).format(time)
+        val timePart = DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", locale)
+            .format(time)
+        return "$datePart · $timePart"
+    }
 }

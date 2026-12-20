@@ -51,10 +51,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.still.launcher.data.AppEntry
+import com.still.launcher.data.FocusSession
 import com.still.launcher.data.HomeRoleState
 import com.still.launcher.data.IconStyle
 import com.still.launcher.model.AppListRules
 import com.still.launcher.model.ClockFormatter
+import com.still.launcher.model.FocusRules
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -64,12 +66,18 @@ import kotlinx.coroutines.isActive
 @Composable
 fun HomeScreen(
     pinnedApps: List<AppEntry>,
+    nextStep: String,
+    bareHome: Boolean,
+    activeFocus: FocusSession?,
     iconStyle: IconStyle,
     role: HomeRoleState,
     onOpenDrawer: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onSetDefault: () -> Unit,
+    onEditNextStep: () -> Unit,
+    onStartFocus: () -> Unit,
+    onEndFocus: () -> Unit,
     loadIcon: (AppEntry) -> Drawable?,
     modifier: Modifier = Modifier,
 ) {
@@ -164,9 +172,30 @@ fun HomeScreen(
                 }
             }
 
+            if (activeFocus != null) {
+                Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
+                FocusStrip(
+                    session = activeFocus,
+                    compact = compact,
+                    onEnd = onEndFocus,
+                )
+            }
+
+            // While a focus block is active its strip carries the task, so the Next card would
+            // only repeat it. It returns as soon as the block ends.
+            val showNextStep = !bareHome && nextStep.isNotBlank() && activeFocus == null
+            if (showNextStep) {
+                Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
+                NextStepCard(
+                    text = nextStep,
+                    compact = compact,
+                    onClick = onEditNextStep,
+                )
+            }
+
             Spacer(Modifier.weight(1f))
 
-            if (pinnedApps.isNotEmpty()) {
+            if (!bareHome && pinnedApps.isNotEmpty()) {
                 PinnedAppsRow(
                     pinnedApps = pinnedApps,
                     iconStyle = iconStyle,
@@ -178,8 +207,23 @@ fun HomeScreen(
                 Spacer(Modifier.height(if (compact) 8.dp else 22.dp))
             }
 
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AppsButton(onClick = onOpenDrawer)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (activeFocus == null) {
+                    HomePillButton(
+                        glyph = Glyph.TIMER,
+                        text = "Focus",
+                        onClick = onStartFocus,
+                    )
+                }
+                HomePillButton(
+                    glyph = Glyph.APPS,
+                    text = "Apps",
+                    onClick = onOpenDrawer,
+                )
             }
             Spacer(Modifier.height(if (compact) 6.dp else 16.dp))
         }
@@ -258,7 +302,7 @@ private fun PreviewBanner(
                 modifier = Modifier.heightIn(min = 48.dp),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.text),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
             ) {
                 Text(
                     text = "Set default",
@@ -272,7 +316,11 @@ private fun PreviewBanner(
 }
 
 @Composable
-private fun AppsButton(onClick: () -> Unit) {
+private fun HomePillButton(
+    glyph: Glyph,
+    text: String,
+    onClick: () -> Unit,
+) {
     val colors = LocalStillColors.current
     val shape = RoundedCornerShape(50)
     Row(
@@ -286,14 +334,165 @@ private fun AppsButton(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        StillGlyph(glyph = Glyph.APPS, modifier = Modifier.size(17.dp), color = colors.text)
+        StillGlyph(glyph = glyph, modifier = Modifier.size(17.dp), color = colors.text)
         Spacer(Modifier.width(10.dp))
         Text(
-            text = "Apps",
+            text = text,
             color = colors.text,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.2.sp,
+        )
+    }
+}
+
+@Composable
+private fun FocusStrip(
+    session: FocusSession,
+    compact: Boolean,
+    onEnd: () -> Unit,
+) {
+    val colors = LocalStillColors.current
+    val shape = RoundedCornerShape(22.dp)
+    var nowMillis by remember(session) { mutableStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(session) {
+        while (isActive) {
+            nowMillis = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        nowMillis = System.currentTimeMillis()
+    }
+
+    val progress = FocusRules.progress(session, nowMillis)
+    val remaining = FocusRules.remainingLabel(session, nowMillis)
+    val barWidth = progress.coerceIn(0.02f, 1f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.line, shape)
+            .padding(
+                start = 16.dp,
+                end = 6.dp,
+                top = if (compact) 6.dp else 10.dp,
+                bottom = if (compact) 8.dp else 12.dp,
+            ),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "FOCUS",
+                    color = colors.subtle,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.3.sp,
+                )
+                if (session.task.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = session.task,
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = remaining,
+                color = colors.text,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            Spacer(Modifier.width(2.dp))
+            QuietAction(
+                text = "End",
+                onClick = onEnd,
+                color = colors.muted,
+            )
+        }
+        Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 10.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(50))
+                .background(colors.line),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(barWidth)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.accent),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextStepCard(
+    text: String,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalStillColors.current
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.line, shape)
+            .clickable(
+                onClickLabel = "Edit next step",
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(
+                start = 16.dp,
+                end = 14.dp,
+                top = if (compact) 8.dp else 12.dp,
+                bottom = if (compact) 8.dp else 12.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "NEXT",
+                color = colors.subtle,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.3.sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = text,
+                color = colors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 20.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "Edit",
+            color = colors.muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
         )
     }
 }
