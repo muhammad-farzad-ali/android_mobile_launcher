@@ -1,5 +1,8 @@
 package com.still.launcher.data
 
+import com.still.launcher.model.WorldCity
+import com.still.launcher.model.WorldClockRules
+
 enum class ThemeMode {
     /** Near-black monochrome. The default. */
     INK,
@@ -58,6 +61,8 @@ data class LauncherPreferences(
     val activeFocus: FocusSession? = null,
     val setupComplete: Boolean = false,
     val weather: Map<String, WeatherSnapshot> = emptyMap(),
+    val worldClocks: List<WorldCity> = WorldClockRules.CITIES,
+    val weatherCities: List<WeatherCity> = WeatherCities.ALL,
 )
 
 data class HomeRoleState(

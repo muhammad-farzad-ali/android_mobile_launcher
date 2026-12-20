@@ -16,4 +16,12 @@ class WeatherServiceTest {
         val weimar = WeatherService.buildUrl(WeatherCities.WEIMAR)
         assertTrue(weimar.contains("latitude=50.9795&longitude=11.3235"))
     }
+
+    @Test
+    fun buildGeocodingUrl_encodesTheSearchName() {
+        val url = WeatherService.buildGeocodingUrl("New York")
+        assertTrue(url.startsWith("https://geocoding-api.open-meteo.com/v1/search?name=New+York"))
+        assertTrue(url.contains("count=8&language=en&format=json"))
+        assertTrue(!url.contains("key="))
+    }
 }

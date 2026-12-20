@@ -14,6 +14,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.still.launcher.model.AppListRules
 import com.still.launcher.model.BrainDumpRules
 import com.still.launcher.model.PinResult
+import com.still.launcher.model.WorldCity
+import com.still.launcher.model.WorldClockRules
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -43,6 +45,8 @@ class PreferencesRepository(private val context: Context) {
         val focusMinutes = intPreferencesKey("focus_minutes")
         val focusTask = stringPreferencesKey("focus_task")
         val weather = stringPreferencesKey("weather_cache")
+        val worldClocks = stringPreferencesKey("world_clocks")
+        val weatherCities = stringPreferencesKey("weather_cities")
     }
 
     val preferences: Flow<LauncherPreferences> = context.stillDataStore.data
@@ -65,6 +69,16 @@ class PreferencesRepository(private val context: Context) {
         } else {
             null
         }
+        val weatherCities = (
+            raw[Keys.weatherCities]?.let(WeatherCitiesCodec::decode) ?: WeatherCities.ALL
+            ).map { city ->
+            if (!city.region.isNullOrBlank()) {
+                city
+            } else {
+                val known = WeatherCities.ALL.firstOrNull { it.id == city.id }
+                if (known?.region.isNullOrBlank() == false) city.copy(region = known.region) else city
+            }
+        }
 
         return LauncherPreferences(
             themeMode = raw[Keys.theme].toEnumOrDefault(ThemeMode.INK),
@@ -78,6 +92,9 @@ class PreferencesRepository(private val context: Context) {
             // Upgrades from 1.0 already have stored preferences, so they skip first-run setup.
             setupComplete = raw[Keys.setupComplete] ?: hasStoredState,
             weather = WeatherCodec.decode(raw[Keys.weather]),
+            worldClocks = raw[Keys.worldClocks]?.let(WorldClockCodec::decode)
+                ?: WorldClockRules.CITIES,
+            weatherCities = weatherCities,
         )
     }
 
@@ -153,9 +170,68 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun saveWeather(snapshot: WeatherSnapshot) {
         context.stillDataStore.edit { raw ->
-            val current = WeatherCodec.decode(raw[Keys.weather])
-            raw[Keys.weather] = WeatherCodec.encode(current + (snapshot.cityId to snapshot))
+            val cities = raw[Keys.weatherCities]?.let(WeatherCitiesCodec::decode)
+                ?: WeatherCities.ALL
+            // Ignore an in-flight response for a city the user removed while it was loading.
+            if (cities.any { it.id == snapshot.cityId }) {
+                val current = WeatherCodec.decode(raw[Keys.weather])
+                raw[Keys.weather] = WeatherCodec.encode(current + (snapshot.cityId to snapshot))
+            }
         }
+    }
+
+    /** Adds a clock unless its time zone is already present. Returns true when it was added. */
+    suspend fun addWorldClock(city: WorldCity): Boolean {
+        var added = false
+        context.stillDataStore.edit { raw ->
+            val current = raw[Keys.worldClocks]?.let(WorldClockCodec::decode)
+                ?: WorldClockRules.CITIES
+            if (current.none { it.zoneId == city.zoneId }) {
+                raw[Keys.worldClocks] = WorldClockCodec.encode(current + city)
+                added = true
+            }
+        }
+        return added
+    }
+
+    suspend fun removeWorldClock(id: String) {
+        context.stillDataStore.edit { raw ->
+            val current = raw[Keys.worldClocks]?.let(WorldClockCodec::decode)
+                ?: WorldClockRules.CITIES
+            raw[Keys.worldClocks] = WorldClockCodec.encode(current.filterNot { it.id == id })
+        }
+    }
+
+    /**
+     * Adds a weather city unless the same place is already present, and returns the resulting
+     * list so the caller can immediately fetch weather for it.
+     */
+    suspend fun addWeatherCity(city: WeatherCity): List<WeatherCity> {
+        var updated = emptyList<WeatherCity>()
+        context.stillDataStore.edit { raw ->
+            val current = raw[Keys.weatherCities]?.let(WeatherCitiesCodec::decode)
+                ?: WeatherCities.ALL
+            updated = if (current.any { WeatherCities.isSamePlace(it, city) }) {
+                current
+            } else {
+                (current + city).also { raw[Keys.weatherCities] = WeatherCitiesCodec.encode(it) }
+            }
+        }
+        return updated
+    }
+
+    /** Removes a weather city and its cached reading, returning the remaining cities. */
+    suspend fun removeWeatherCity(id: String): List<WeatherCity> {
+        var updated = emptyList<WeatherCity>()
+        context.stillDataStore.edit { raw ->
+            val current = raw[Keys.weatherCities]?.let(WeatherCitiesCodec::decode)
+                ?: WeatherCities.ALL
+            updated = current.filterNot { it.id == id }
+            raw[Keys.weatherCities] = WeatherCitiesCodec.encode(updated)
+            val cached = WeatherCodec.decode(raw[Keys.weather])
+            if (id in cached) raw[Keys.weather] = WeatherCodec.encode(cached - id)
+        }
+        return updated
     }
 
     /**

@@ -27,12 +27,14 @@ import com.still.launcher.data.LauncherPreferences
 import com.still.launcher.data.PreferencesRepository
 import com.still.launcher.data.ThemeMode
 import com.still.launcher.data.WeatherCities
+import com.still.launcher.data.WeatherCity
 import com.still.launcher.data.WeatherService
 import com.still.launcher.data.WeatherSnapshot
 import com.still.launcher.model.AppListRules
 import com.still.launcher.model.FocusRules
 import com.still.launcher.model.PinResult
 import com.still.launcher.model.RestoredFocus
+import com.still.launcher.model.WorldCity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -87,6 +89,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _weatherError = MutableStateFlow<String?>(null)
     val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
 
+    private val _weatherSearchResults = MutableStateFlow<List<WeatherCity>?>(null)
+    val weatherSearchResults: StateFlow<List<WeatherCity>?> = _weatherSearchResults.asStateFlow()
+
+    private val _weatherSearching = MutableStateFlow(false)
+    val weatherSearching: StateFlow<Boolean> = _weatherSearching.asStateFlow()
+
+    private val _weatherSearchError = MutableStateFlow<String?>(null)
+    val weatherSearchError: StateFlow<String?> = _weatherSearchError.asStateFlow()
+
+    private var weatherRefreshJob: Job? = null
+    private var weatherSearchJob: Job? = null
+    private var pendingWeatherRefresh: List<WeatherCity>? = null
+
     private val iconCache = LruCache<String, Drawable>(128)
     private var launchableByKey: Map<String, LauncherActivityInfo> = emptyMap()
     private var hasPrunedOnce = false
@@ -130,6 +145,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     override fun onCleared() {
         focusJob?.cancel()
+        weatherRefreshJob?.cancel()
+        weatherSearchJob?.cancel()
         launcherApps?.unregisterCallback(packageCallback)
         super.onCleared()
     }
@@ -401,15 +418,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
 
     /**
-     * Refreshes both cities from Open-Meteo. Opening World calls this with [force] false, which
-     * skips the network while the cached readings are under 30 minutes old. Failures leave any
-     * cached readings in place and surface a quiet message on the World screen.
+     * Refreshes the user's weather cities from Open-Meteo. Opening World calls this with [force]
+     * false, which skips the network while every cached reading is under 30 minutes old.
+     * Failures leave cached readings in place and surface a quiet message on the World screen.
      */
-    fun refreshWeather(force: Boolean = false) {
-        if (_weatherRefreshing.value) return
+    fun refreshWeather(
+        force: Boolean = false,
+        citiesOverride: List<WeatherCity>? = null,
+    ) {
+        val cities = citiesOverride ?: pendingWeatherRefresh ?: preferences.value.weatherCities
+        if (_weatherRefreshing.value) {
+            // A city was added while a refresh was already running: fetch again once it ends.
+            if (force) pendingWeatherRefresh = cities
+            return
+        }
+        pendingWeatherRefresh = null
+        if (cities.isEmpty()) {
+            _weatherError.value = null
+            return
+        }
+
         val cached = preferences.value.weather
         val now = System.currentTimeMillis()
-        val needsRefresh = force || WeatherCities.ALL.any { city ->
+        val needsRefresh = force || cities.any { city ->
             val snapshot = cached[city.id]
             snapshot == null || now - snapshot.fetchedAtMillis > WEATHER_MAX_AGE_MILLIS
         }
@@ -420,8 +451,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         _weatherRefreshing.value = true
         _weatherError.value = null
-        viewModelScope.launch {
-            val results = WeatherCities.ALL.map { city ->
+        weatherRefreshJob = viewModelScope.launch {
+            val results = cities.map { city ->
                 async { city to weatherService.fetch(city) }
             }.awaitAll()
 
@@ -447,11 +478,98 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 else -> null
             }
             _weatherRefreshing.value = false
+            weatherRefreshJob = null
+
+            val pending = pendingWeatherRefresh
+            pendingWeatherRefresh = null
+            if (pending != null) refreshWeather(force = true, citiesOverride = pending)
         }
     }
 
-    private companion object {
-        const val WEATHER_MAX_AGE_MILLIS = 30 * 60 * 1000L
+    /** Searches Open-Meteo's geocoding API for a city to add to World. */
+    fun searchWeatherCities(rawQuery: String) {
+        val query = rawQuery.trim()
+        weatherSearchJob?.cancel()
+        if (query.length < 2) {
+            _weatherSearching.value = false
+            _weatherSearchResults.value = null
+            _weatherSearchError.value = "Type at least two characters."
+            return
+        }
+
+        _weatherSearching.value = true
+        _weatherSearchError.value = null
+        weatherSearchJob = viewModelScope.launch {
+            weatherService.searchCities(query)
+                .onSuccess { results ->
+                    _weatherSearchResults.value = results
+                    _weatherSearching.value = false
+                }
+                .onFailure {
+                    _weatherSearchResults.value = null
+                    _weatherSearchError.value = "Couldn't search cities. Check your connection."
+                    _weatherSearching.value = false
+                }
+        }
+    }
+
+    fun clearWeatherSearch() {
+        weatherSearchJob?.cancel()
+        weatherSearchJob = null
+        _weatherSearching.value = false
+        _weatherSearchResults.value = null
+        _weatherSearchError.value = null
+    }
+
+    fun addWorldClock(city: WorldCity) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.addWorldClock(city) }
+                .onSuccess { added ->
+                    _message.value = if (added) {
+                        "${city.name} added to World."
+                    } else {
+                        "${city.name} is already on World."
+                    }
+                }
+                .onFailure { _message.value = "Couldn't add ${city.name}." }
+        }
+    }
+
+    fun removeWorldClock(city: WorldCity) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.removeWorldClock(city.id) }
+                .onSuccess { _message.value = "${city.name} removed from World." }
+                .onFailure { _message.value = "Couldn't remove ${city.name}." }
+        }
+    }
+
+    fun addWeatherCity(city: WeatherCity) {
+        viewModelScope.launch {
+            val updated = runCatching { preferencesRepository.addWeatherCity(city) }.getOrNull()
+            if (updated == null) {
+                _message.value = "Couldn't add ${city.name}."
+                return@launch
+            }
+            _message.value = "${city.name} added to World."
+            refreshWeather(force = true, citiesOverride = updated)
+        }
+    }
+
+    fun removeWeatherCity(city: WeatherCity) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.removeWeatherCity(city.id) }
+                .onSuccess { updated ->
+                    _message.value = "${city.name} removed from World."
+                    if (updated.isEmpty()) {
+                        weatherRefreshJob?.cancel()
+                        weatherRefreshJob = null
+                        pendingWeatherRefresh = null
+                        _weatherRefreshing.value = false
+                        _weatherError.value = null
+                    }
+                }
+                .onFailure { _message.value = "Couldn't remove ${city.name}." }
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -515,4 +633,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun availableKeys(): Set<String> =
         _apps.value.asSequence().map { it.key }.toCollection(HashSet())
+
+    private companion object {
+        const val WEATHER_MAX_AGE_MILLIS = 30 * 60 * 1000L
+    }
 }
