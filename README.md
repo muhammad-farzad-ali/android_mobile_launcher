@@ -4,7 +4,7 @@ A quiet Android launcher built for focus. One clock, up to four fixed essentials
 
 Built for Android 13 (One UI 5.1-friendly) with Kotlin and Jetpack Compose. Minimum Android version is 8.0.
 
-**Still 1.2** adds a **World** screen: live clocks for Berlin, Islamabad and Brisbane, plus weather for Sialkot and Weimar. It keeps 1.1's One Next Step, Brain dump, guided Essentials setup, Bare home, calm focus timer, and named themes (Tokyo Night, Catppuccin, Dracula). **Ink monochrome remains the default.**
+**Still 1.3** lets you add and remove both world clocks and weather cities. It keeps the **World** screen (defaults: Berlin, Islamabad and Brisbane; weather for Sialkot and Weimar), One Next Step, Brain dump, guided Essentials setup, Bare home, calm focus timer, and named themes (Tokyo Night, Catppuccin, Dracula). **Ink monochrome remains the default.**
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="255" alt="Still home screen: clock, One Next Step card, four pinned apps, Focus, World and Apps buttons" />
@@ -18,22 +18,22 @@ Built for Android 13 (One UI 5.1-friendly) with Kotlin and Jetpack Compose. Mini
 
 The ready-to-install APK is:
 
-**`dist/Still-1.2.0.apk`**
+**`dist/Still-1.3.0.apk`**
 
 It is a debug-signed, personal-sideload build (not a Play Store release).
 
-SHA-256: `26fc3b9564253e9bfc5ed75bbf79f2094f55faf42031da7b0ad3d76bbac82984` (also saved in `dist/Still-1.2.0.apk.sha256`).
+SHA-256: `b680b670cbbef1e378b5467b933773affaaab043a8c0d024d416a24263d023bf` (also saved in `dist/Still-1.3.0.apk.sha256`).
 
 **From your phone**
 
-1. Transfer `Still-1.2.0.apk` to the phone.
+1. Transfer `Still-1.3.0.apk` to the phone.
 2. Open it in Files and allow "Install unknown apps" for Files when prompted.
-3. Install, then open Still. Updating over 1.0 or 1.1 keeps pins, paused apps, theme and other settings.
+3. Install, then open Still. Updating over 1.0, 1.1 or 1.2 keeps pins, paused apps, theme and other settings.
 
 **With ADB**
 
 ```bash
-adb install -r dist/Still-1.2.0.apk
+adb install -r dist/Still-1.3.0.apk
 ```
 
 If a future build is signed with a different key, uninstall the old Still first. To remove Still, first change your default home app back to One UI Home in system settings.
@@ -131,14 +131,22 @@ The chooser shows a small swatch for each theme. At system font scale 1.5× and 
 
 Tap **World** on home (the sun icon) to open a single calm screen; Back returns home. The home screen itself stays uncluttered.
 
-- **Time zones:** Berlin (Germany), Islamabad (Pakistan) and Brisbane (Australia) are shown live with local time, 12- or 24-hour format following Android's setting, the local date, and a Today / Tomorrow / Yesterday label relative to the phone's date. Daylight saving is handled by the time-zone rules (for example Berlin CET/CEST), and the clocks refresh at each minute boundary.
-- **Weather:** Sialkot (Pakistan) and Weimar (Germany) each show current temperature in °C, a condition label with a small monochrome weather glyph, today's high and low, and when the reading was last updated.
-- **Data source:** [Open-Meteo](https://open-meteo.com/), with no API key and no account. The app sends only the two fixed coordinate pairs; it does not request or send device location.
-- **Caching and refresh:** readings are cached locally for 30 minutes. Opening World uses fresh cache when available; otherwise it fetches both cities. **Refresh** always asks for new readings. If the network fails, saved readings remain visible with a quiet note ("Couldn't refresh weather. Showing saved data."); with no cache, the cards say "Not loaded" and the note explains that weather is unavailable. Tapping the attribution opens Open-Meteo in the browser.
-- **Fixed for now:** these three clocks and two cities are built in, and temperatures are Celsius. Choosing other cities or switching units is not part of 1.2.
+- **Time zones:** each row shows the city and country, local time (12- or 24-hour following Android's setting), local date, and a Today / Tomorrow / Yesterday label relative to the phone's date. Daylight saving is handled by the time-zone rules (for example Berlin CET/CEST), and the clocks refresh at each minute boundary. The defaults are Berlin, Islamabad and Brisbane.
+- **Add a time zone:** tap **+** beside **Time zones** to open the searchable picker. It offers a curated set of major world cities with country names plus every other IANA time zone (for example `Europe/Paris` or `Asia/Ust-Nera`), each with its current time. Search by city, country or zone id. Zones already on World are hidden, so the same zone cannot be added twice.
+- **Remove a time zone:** tap the **×** at the right of a clock row. Removing all clocks leaves a quiet "No time zones yet" card; add one again from the same picker.
+- **Weather:** each card shows current temperature in °C, a condition label with a small monochrome weather glyph, today's high and low, and when the reading was last updated. Defaults are Sialkot (Pakistan · Punjab) and Weimar (Germany · Thuringia).
+- **Add a weather city:** tap **+** beside **Weather**, type a city name, then **Search** (or the keyboard's search key). Results come from Open-Meteo's geocoding API and show region and country so repeated names can be told apart. Tap a result to add it; it is fetched immediately. Places already on World are marked **Added** and cannot be selected again.
+- **Remove a weather city:** tap the **×** on its card. Its cached reading is removed too. Removing the last city leaves a quiet "No weather cities yet" card.
+- **Data source:** [Open-Meteo](https://open-meteo.com/), with no API key and no account. Forecast requests contain only fixed coordinates for the cities on your list; geocoding requests contain only the city name you typed. Still does not request or send device location.
+- **Caching and refresh:** readings are cached locally for 30 minutes. Opening World uses fresh cache when available; otherwise it fetches any missing or stale cities. **Refresh** always asks for new readings. If the network fails, saved readings remain visible with a quiet note ("Couldn't refresh weather. Showing saved data."); with no cache, the cards say "Not loaded" and the note explains that weather is unavailable. Tapping the attribution opens Open-Meteo in the browser.
+- **Units:** temperatures are Celsius. Switching to Fahrenheit is not part of 1.3.
 
 <p align="center">
-  <img src="docs/screenshots/world.png" width="255" alt="Still World screen: clocks for Berlin, Islamabad and Brisbane, and weather for Sialkot and Weimar" />
+  <img src="docs/screenshots/world.png" width="245" alt="Still World screen with editable clocks and weather cities" />
+  &nbsp;
+  <img src="docs/screenshots/add-time-zone.png" width="245" alt="Add time zone picker with search and current local times" />
+  &nbsp;
+  <img src="docs/screenshots/add-weather-city.png" width="245" alt="Add weather city search results with region and country" />
 </p>
 
 ## Design choices for less distraction
@@ -154,11 +162,11 @@ Tap **World** on home (the sun icon) to open a single calm screen; Back returns 
 ## Privacy and permissions
 
 - **No runtime permissions.** Still never asks for location, notifications, alarms, vibration, microphone, usage stats, accessibility service, device admin, contacts or storage.
-- **INTERNET** is the only normal permission in the manifest. It is used solely for HTTPS requests to `api.open-meteo.com` when the World screen is opened with missing/stale cache or when you tap **Refresh**. The request contains only the fixed coordinates for Sialkot and Weimar—no location, account, device ID or launcher data. As with any web request, Open-Meteo receives the connection's IP address.
+- **INTERNET** is the only normal permission in the manifest. It is used solely for HTTPS requests to Open-Meteo: `api.open-meteo.com` for weather when World is opened with missing/stale cache or when you tap **Refresh**, and `geocoding-api.open-meteo.com` only when you search for a city to add. Forecast requests contain only the fixed coordinates of your weather cities; geocoding requests contain only the text you typed in the city search. No location, account, device ID or launcher data is sent. As with any web request, Open-Meteo receives the connection's IP address.
 - No other networking code, analytics, crash reporter or advertising library.
 - The focus timer uses no notification, alarm or foreground service; it is deliberately silent outside Still.
 - AndroidX adds one signature-level manifest permission, `com.still.launcher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, to protect its own dynamically registered broadcast receivers. It is not a user permission.
-- Launcher state stays in one local Preferences DataStore file: theme, icon style, pinned and paused apps, One Next Step, brain-dump thoughts, setup state, any active focus block, and the latest cached weather readings.
+- Launcher state stays in one local Preferences DataStore file: theme, icon style, pinned and paused apps, One Next Step, brain-dump thoughts, setup state, any active focus block, your world-clock list, your weather-city list, and the latest cached weather readings.
 - Brain-dump thoughts are only shared when you explicitly tap **Share**.
 - Android backup and device transfer are disabled. Uninstalling removes the data and the cached weather.
 
@@ -170,7 +178,8 @@ Still replaces the home screen, not Android itself.
 - The focus timer is not an alarm. It does not ring, vibrate or post a notification while you are in another app. The completion note appears inside Still when you are there or when you come back. It does not hide apps during a block.
 - Brain dump is not a notes app or to-do list: no folders, tags, search, reminders, sync or export beyond the system Share sheet.
 - The notification shade, lock screen, recent-apps screen and status bar remain One UI.
-- Weather is current conditions plus today's high/low only: no hourly forecast, radar, precipitation alerts, severe-weather warnings or custom city search. The three clocks and two weather cities are fixed.
+- Weather is current conditions plus today's high/low only: no hourly forecast, radar, precipitation alerts or severe-weather warnings. Weather cities come from Open-Meteo's geocoding search; there is no manual latitude/longitude entry.
+- World clocks and weather cities stay in the order you add them; drag-to-reorder is not included. Temperature units are Celsius only.
 - No widgets, icon packs, work-profile apps, gesture shortcuts, notification badges, app suggestions, usage limits or AI assistant.
 - Interface text is English and right-to-left layouts are not specifically tested. The primary user profile is supported; secondary/work profiles are not shown.
 
@@ -194,18 +203,18 @@ Project layout:
 app/src/main/java/com/still/launcher/
   MainActivity.kt             single activity: HOME target + preview entry
   LauncherViewModel.kt        LauncherApps, RoleManager, focus timer and preferences actions
-  data/                       models, DataStore repository, brain-dump codec, weather service/parser/cache
-  model/                      pure list/pin, brain-dump, focus, clock, world-clock and weather rules
-  ui/                         Compose home, drawer, settings, setup, brain dump, World, sheets, theme, icons
+  data/                       models, DataStore repository, codecs, weather + geocoding service/parsers/cache
+  model/                      pure list/pin, brain-dump, focus, clock, world-clock catalog and weather rules
+  ui/                         Compose home, drawer, settings, setup, brain dump, World + add screens, sheets, theme, icons
 
-app/src/test/java/...         46 JVM unit tests for the pure rules, parsers and codecs
+app/src/test/java/...         67 JVM unit tests for the pure rules, catalogs, parsers and codecs
 docs/screenshots/             screenshots from the Android 13 emulator
 dist/                         installable APK
 ```
 
 ### Verification performed
 
-- 46 unit tests pass (app arrangement, pins, Essentials selection, brain-dump rules and codec, focus timing/restore rules, clock/timestamp formatting, world-clock date labels and DST, WMO weather mapping, Open-Meteo parsing, weather cache codec and request URLs).
+- 67 unit tests pass (app arrangement, pins, Essentials selection, brain-dump rules and codec, focus timing/restore rules, clock/timestamp formatting, world-clock date labels and DST, time-zone catalog search/filtering, world-clock and weather-city codecs, duplicate-place detection, WMO weather mapping, Open-Meteo forecast + geocoding parsing, weather cache codec and request URLs).
 - `lintDebug` passes with zero errors or warnings.
 - Manually exercised on an Android 13 (API 33) emulator:
   - fresh install → first-run Essentials picker → pin four → home; skip/cancel and Essentials edit/cancel; upgrade from 1.0 with stored pins skipping setup and keeping data;
@@ -216,15 +225,16 @@ dist/                         installable APK
   - brain dump capture with keyboard, save, list, Share chooser, Delete confirmation, empty state;
   - Bare home on/off;
   - World screen: live Berlin / Islamabad / Brisbane clocks, real Open-Meteo readings for Sialkot and Weimar, manual refresh, offline fallback with saved readings, offline no-cache error state, recovery after reconnecting, and the 2.0× stacked layout;
+  - editable World: search and add Tokyo, remove Berlin, search Open-Meteo geocoding for Lahore, add it with immediate weather, remove Sialkot, confirm an already-added city is marked "Added" and disabled;
   - all six themes, Monochrome/Original icons, 12-hour and 24-hour clocks, landscape rotation, and system font scale up to 2.0×.
-- Still 1.0 was installed on a Galaxy A32 running Android 13 / One UI 5.1. The 1.1 test pass used the Android 13 emulator; 1.2 was verified on the emulator and installed over 1.1 on the Galaxy A32. Still uses the standard `RoleManager.ROLE_HOME`, `LauncherApps`, HTTPS and Compose APIs, and includes the settings-page fallback described above; expect Samsung's confirmation dialog wording to differ from the AOSP/Pixel dialog shown in tests.
+- Still 1.0 was installed on a Galaxy A32 running Android 13 / One UI 5.1. The 1.1 and 1.2 test passes used the Android 13 emulator, with each release installed over the previous one on the Galaxy A32. The 1.3 feature pass used the emulator and was installed over 1.2 on the Galaxy A32. Still uses the standard `RoleManager.ROLE_HOME`, `LauncherApps`, HTTPS and Compose APIs, and includes the settings-page fallback described above; expect Samsung's confirmation dialog wording to differ from the AOSP/Pixel dialog shown in tests.
 
 ## APK details
 
 - Package: `com.still.launcher`
-- Version: 1.2.0 (versionCode 3)
+- Version: 1.3.0 (versionCode 4)
 - Minimum Android: 8.0 (API 26)
 - Tested on: Android 13 (API 33)
 - Target SDK: 35
-- Network: HTTPS requests to Open-Meteo only while World is open or refreshing; cached readings otherwise
+- Network: HTTPS requests to Open-Meteo only while World is open, refreshing, or searching for a weather city; cached readings otherwise
 - Signing: debug key from the build machine, for personal sideloading only
