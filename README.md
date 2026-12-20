@@ -4,10 +4,10 @@ A quiet Android launcher built for focus. One clock, up to four fixed essentials
 
 Built for Android 13 (One UI 5.1-friendly) with Kotlin and Jetpack Compose. Minimum Android version is 8.0.
 
-**Still 1.1** adds One Next Step, Brain dump, guided Essentials setup, Bare home, a calm focus timer, and three named themes (Tokyo Night, Catppuccin, Dracula). **Ink monochrome remains the default.**
+**Still 1.2** adds a **World** screen: live clocks for Berlin, Islamabad and Brisbane, plus weather for Sialkot and Weimar. It keeps 1.1's One Next Step, Brain dump, guided Essentials setup, Bare home, calm focus timer, and named themes (Tokyo Night, Catppuccin, Dracula). **Ink monochrome remains the default.**
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="255" alt="Still home screen: clock, One Next Step card, four pinned apps, Focus and Apps buttons" />
+  <img src="docs/screenshots/home.png" width="255" alt="Still home screen: clock, One Next Step card, four pinned apps, Focus, World and Apps buttons" />
   &nbsp;
   <img src="docs/screenshots/drawer.png" width="255" alt="Still app drawer with search, Brain dump and Settings buttons" />
   &nbsp;
@@ -18,22 +18,22 @@ Built for Android 13 (One UI 5.1-friendly) with Kotlin and Jetpack Compose. Mini
 
 The ready-to-install APK is:
 
-**`dist/Still-1.1.0.apk`**
+**`dist/Still-1.2.0.apk`**
 
 It is a debug-signed, personal-sideload build (not a Play Store release).
 
-SHA-256: `e2de2d3c1f2eb651b6964b1789bc5832b38eb314c765047f3661e5d8b1fd333a` (also saved in `dist/Still-1.1.0.apk.sha256`).
+SHA-256: `26fc3b9564253e9bfc5ed75bbf79f2094f55faf42031da7b0ad3d76bbac82984` (also saved in `dist/Still-1.2.0.apk.sha256`).
 
 **From your phone**
 
-1. Transfer `Still-1.1.0.apk` to the phone.
+1. Transfer `Still-1.2.0.apk` to the phone.
 2. Open it in Files and allow "Install unknown apps" for Files when prompted.
-3. Install, then open Still. Updating over 1.0 keeps pins, paused apps, theme and other settings.
+3. Install, then open Still. Updating over 1.0 or 1.1 keeps pins, paused apps, theme and other settings.
 
 **With ADB**
 
 ```bash
-adb install -r dist/Still-1.1.0.apk
+adb install -r dist/Still-1.2.0.apk
 ```
 
 If a future build is signed with a different key, uninstall the old Still first. To remove Still, first change your default home app back to One UI Home in system settings.
@@ -58,7 +58,7 @@ Pressing **Home** from any app returns to Still, and pressing **Back** at the ho
 
 ## Using Still
 
-- **Home:** date, a large clock, an optional **Next** card when One Next Step is set, an optional active focus strip, up to four pinned apps, and two quiet pills: **Focus** and **Apps**. Swipe up on empty home space or tap **Apps** to open the drawer.
+- **Home:** date, a large clock, an optional **Next** card when One Next Step is set, an optional active focus strip, up to four pinned apps, and three quiet pills: **Focus**, **World** and **Apps**. Swipe up on empty home space or tap **Apps** to open the drawer.
 - **App drawer:** stable alphabetical order, no reordering by usage. Search opens the keyboard only when you tap the search field. The top right has **Brain dump** (note icon) and **Settings** (sliders icon).
 - **Pin:** long-press an app → **Pin to home** (four maximum). Long-press a home tile to unpin it. Or use **Settings → Essentials → Edit** to choose the four in one place.
 - **Pause:** long-press an app → **Pause app** → confirm. It disappears from the drawer and leaves the home screen. Restore it in **Settings → Paused apps → Restore**, then confirm.
@@ -126,6 +126,21 @@ The chooser shows a small swatch for each theme. At system font scale 1.5× and 
   <img src="docs/screenshots/themes.png" width="200" alt="Theme chooser in Still settings" />
 </p>
 
+
+### World: time zones and weather
+
+Tap **World** on home (the sun icon) to open a single calm screen; Back returns home. The home screen itself stays uncluttered.
+
+- **Time zones:** Berlin (Germany), Islamabad (Pakistan) and Brisbane (Australia) are shown live with local time, 12- or 24-hour format following Android's setting, the local date, and a Today / Tomorrow / Yesterday label relative to the phone's date. Daylight saving is handled by the time-zone rules (for example Berlin CET/CEST), and the clocks refresh at each minute boundary.
+- **Weather:** Sialkot (Pakistan) and Weimar (Germany) each show current temperature in °C, a condition label with a small monochrome weather glyph, today's high and low, and when the reading was last updated.
+- **Data source:** [Open-Meteo](https://open-meteo.com/), with no API key and no account. The app sends only the two fixed coordinate pairs; it does not request or send device location.
+- **Caching and refresh:** readings are cached locally for 30 minutes. Opening World uses fresh cache when available; otherwise it fetches both cities. **Refresh** always asks for new readings. If the network fails, saved readings remain visible with a quiet note ("Couldn't refresh weather. Showing saved data."); with no cache, the cards say "Not loaded" and the note explains that weather is unavailable. Tapping the attribution opens Open-Meteo in the browser.
+- **Fixed for now:** these three clocks and two cities are built in, and temperatures are Celsius. Choosing other cities or switching units is not part of 1.2.
+
+<p align="center">
+  <img src="docs/screenshots/world.png" width="255" alt="Still World screen: clocks for Berlin, Islamabad and Brisbane, and weather for Sialkot and Weimar" />
+</p>
+
 ## Design choices for less distraction
 
 - **Stable positions, not "most used" reshuffling.** Pins stay where you put them, and the drawer is always alphabetical.
@@ -138,13 +153,14 @@ The chooser shows a small swatch for each theme. At system font scale 1.5× and 
 
 ## Privacy and permissions
 
-- **No user-granted permissions.** No internet, notifications, alarms, vibration, microphone, usage stats, accessibility service, device admin, contacts, storage or location.
-- No INTERNET permission in the manifest. There is no networking code, no analytics, no crash reporter and no advertising library.
+- **No runtime permissions.** Still never asks for location, notifications, alarms, vibration, microphone, usage stats, accessibility service, device admin, contacts or storage.
+- **INTERNET** is the only normal permission in the manifest. It is used solely for HTTPS requests to `api.open-meteo.com` when the World screen is opened with missing/stale cache or when you tap **Refresh**. The request contains only the fixed coordinates for Sialkot and Weimar—no location, account, device ID or launcher data. As with any web request, Open-Meteo receives the connection's IP address.
+- No other networking code, analytics, crash reporter or advertising library.
 - The focus timer uses no notification, alarm or foreground service; it is deliberately silent outside Still.
 - AndroidX adds one signature-level manifest permission, `com.still.launcher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, to protect its own dynamically registered broadcast receivers. It is not a user permission.
-- All state stays in one local Preferences DataStore file: theme, icon style, pinned and paused apps, One Next Step, brain-dump thoughts, setup state and any active focus block.
+- Launcher state stays in one local Preferences DataStore file: theme, icon style, pinned and paused apps, One Next Step, brain-dump thoughts, setup state, any active focus block, and the latest cached weather readings.
 - Brain-dump thoughts are only shared when you explicitly tap **Share**.
-- Android backup and device transfer are disabled. Uninstalling removes the data.
+- Android backup and device transfer are disabled. Uninstalling removes the data and the cached weather.
 
 ## What Still does not do
 
@@ -154,6 +170,7 @@ Still replaces the home screen, not Android itself.
 - The focus timer is not an alarm. It does not ring, vibrate or post a notification while you are in another app. The completion note appears inside Still when you are there or when you come back. It does not hide apps during a block.
 - Brain dump is not a notes app or to-do list: no folders, tags, search, reminders, sync or export beyond the system Share sheet.
 - The notification shade, lock screen, recent-apps screen and status bar remain One UI.
+- Weather is current conditions plus today's high/low only: no hourly forecast, radar, precipitation alerts, severe-weather warnings or custom city search. The three clocks and two weather cities are fixed.
 - No widgets, icon packs, work-profile apps, gesture shortcuts, notification badges, app suggestions, usage limits or AI assistant.
 - Interface text is English and right-to-left layouts are not specifically tested. The primary user profile is supported; secondary/work profiles are not shown.
 
@@ -177,18 +194,18 @@ Project layout:
 app/src/main/java/com/still/launcher/
   MainActivity.kt             single activity: HOME target + preview entry
   LauncherViewModel.kt        LauncherApps, RoleManager, focus timer and preferences actions
-  data/                       models, DataStore repository, brain-dump codec
-  model/                      pure list/pin, brain-dump, focus and clock rules
-  ui/                         Compose home, drawer, settings, setup, brain dump, sheets, theme, icons
+  data/                       models, DataStore repository, brain-dump codec, weather service/parser/cache
+  model/                      pure list/pin, brain-dump, focus, clock, world-clock and weather rules
+  ui/                         Compose home, drawer, settings, setup, brain dump, World, sheets, theme, icons
 
-app/src/test/java/...         31 JVM unit tests for the pure rules and codec
+app/src/test/java/...         46 JVM unit tests for the pure rules, parsers and codecs
 docs/screenshots/             screenshots from the Android 13 emulator
 dist/                         installable APK
 ```
 
 ### Verification performed
 
-- 31 unit tests pass (app arrangement, pins, Essentials selection, brain-dump rules and codec, focus timing/restore rules, clock and timestamp formatting).
+- 46 unit tests pass (app arrangement, pins, Essentials selection, brain-dump rules and codec, focus timing/restore rules, clock/timestamp formatting, world-clock date labels and DST, WMO weather mapping, Open-Meteo parsing, weather cache codec and request URLs).
 - `lintDebug` passes with zero errors or warnings.
 - Manually exercised on an Android 13 (API 33) emulator:
   - fresh install → first-run Essentials picker → pin four → home; skip/cancel and Essentials edit/cancel; upgrade from 1.0 with stored pins skipping setup and keeping data;
@@ -198,14 +215,16 @@ dist/                         installable APK
   - focus start (10/25/45), active strip, early End, completion note, Add 5 more minutes, process restart with an active block, and completion restored after process death and elapsed time;
   - brain dump capture with keyboard, save, list, Share chooser, Delete confirmation, empty state;
   - Bare home on/off;
+  - World screen: live Berlin / Islamabad / Brisbane clocks, real Open-Meteo readings for Sialkot and Weimar, manual refresh, offline fallback with saved readings, offline no-cache error state, recovery after reconnecting, and the 2.0× stacked layout;
   - all six themes, Monochrome/Original icons, 12-hour and 24-hour clocks, landscape rotation, and system font scale up to 2.0×.
-- Still 1.0 was installed on a Galaxy A32 running Android 13 / One UI 5.1. The 1.1 test pass used the Android 13 emulator; a physical One UI device was not connected for that pass. Still uses the standard `RoleManager.ROLE_HOME`, `LauncherApps` and Compose APIs, and includes the settings-page fallback described above; expect Samsung's confirmation dialog wording to differ from the AOSP/Pixel dialog shown in tests.
+- Still 1.0 was installed on a Galaxy A32 running Android 13 / One UI 5.1. The 1.1 test pass used the Android 13 emulator; 1.2 was verified on the emulator and installed over 1.1 on the Galaxy A32. Still uses the standard `RoleManager.ROLE_HOME`, `LauncherApps`, HTTPS and Compose APIs, and includes the settings-page fallback described above; expect Samsung's confirmation dialog wording to differ from the AOSP/Pixel dialog shown in tests.
 
 ## APK details
 
 - Package: `com.still.launcher`
-- Version: 1.1.0 (versionCode 2)
+- Version: 1.2.0 (versionCode 3)
 - Minimum Android: 8.0 (API 26)
 - Tested on: Android 13 (API 33)
 - Target SDK: 35
+- Network: HTTPS requests to Open-Meteo only while World is open or refreshing; cached readings otherwise
 - Signing: debug key from the build machine, for personal sideloading only
