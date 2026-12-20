@@ -237,14 +237,14 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Still 1.1.0",
+                        text = "Still 1.2.0",
                         color = colors.muted,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "No internet permission  ·  No accounts  ·  No tracking",
+                        text = "No accounts  ·  No tracking  ·  No ads",
                         color = colors.subtle,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,

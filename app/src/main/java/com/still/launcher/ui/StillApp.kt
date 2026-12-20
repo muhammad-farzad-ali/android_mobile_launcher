@@ -60,6 +60,7 @@ private enum class LauncherScreen {
     DRAWER,
     SETTINGS,
     BRAIN_DUMP,
+    WORLD,
 }
 
 @Composable
@@ -75,6 +76,8 @@ fun StillApp(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val activeFocus by viewModel.activeFocus.collectAsStateWithLifecycle()
     val focusCompletion by viewModel.focusCompletion.collectAsStateWithLifecycle()
+    val weatherRefreshing by viewModel.weatherRefreshing.collectAsStateWithLifecycle()
+    val weatherError by viewModel.weatherError.collectAsStateWithLifecycle()
     val systemInDarkTheme = isSystemInDarkTheme()
     val colors = resolveStillColors(preferences.themeMode, systemInDarkTheme)
 
@@ -151,6 +154,13 @@ fun StillApp(
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             viewModel.refreshHomeRole()
             viewModel.refreshApps()
+            if (screen == LauncherScreen.WORLD) viewModel.refreshWeather()
+        }
+
+        // Weather is only fetched while the World screen is open, and only when the cache is
+        // missing or older than 30 minutes (unless the user taps Refresh).
+        LaunchedEffect(screen) {
+            if (screen == LauncherScreen.WORLD) viewModel.refreshWeather()
         }
 
         // First launch opens the one-time essentials picker. Upgrades from 1.0 already have
@@ -220,6 +230,7 @@ fun StillApp(
                 restoreKey != null -> restoreKey = null
                 pauseKey != null -> pauseKey = null
                 actionKey != null -> actionKey = null
+                screen == LauncherScreen.WORLD -> screen = LauncherScreen.HOME
                 screen == LauncherScreen.BRAIN_DUMP -> screen = LauncherScreen.SETTINGS
                 screen == LauncherScreen.SETTINGS -> screen = LauncherScreen.DRAWER
                 screen == LauncherScreen.DRAWER -> {
@@ -261,6 +272,7 @@ fun StillApp(
                             query = ""
                             screen = LauncherScreen.DRAWER
                         },
+                        onOpenWorld = { screen = LauncherScreen.WORLD },
                         onLaunchApp = { app -> viewModel.launchApp(app) },
                         onAppLongPress = { app -> actionKey = app.key },
                         onSetDefault = requestDefaultHome,
@@ -323,6 +335,14 @@ fun StillApp(
                         onCapture = { captureSheetOpen = true },
                         onShare = viewModel::shareNote,
                         onDeleteRequest = { note -> deleteNoteId = note.id },
+                    )
+
+                    LauncherScreen.WORLD -> WorldScreen(
+                        weather = preferences.weather,
+                        isRefreshing = weatherRefreshing,
+                        weatherError = weatherError,
+                        onRefresh = { viewModel.refreshWeather(force = true) },
+                        onBack = { screen = LauncherScreen.HOME },
                     )
                 }
             }

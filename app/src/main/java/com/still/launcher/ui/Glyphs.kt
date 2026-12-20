@@ -16,9 +16,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Hand-drawn, single-weight line icons. They inherit the current text colour. */
 enum class Glyph {
@@ -36,6 +40,13 @@ enum class Glyph {
     NOTE,
     PLUS,
     TIMER,
+    SUN,
+    PARTLY_CLOUDY,
+    CLOUD,
+    FOG,
+    RAIN,
+    SNOW,
+    STORM,
 }
 
 @Composable
@@ -198,5 +209,93 @@ private fun DrawScope.drawGlyph(
             drawLine(color, Offset(12f, 13.2f), Offset(12f, 9.4f), stroke, StrokeCap.Round)
             drawLine(color, Offset(12f, 13.2f), Offset(14.8f, 13.2f), stroke, StrokeCap.Round)
         }
+
+        Glyph.SUN -> {
+            drawCircle(color, 4f, Offset(12f, 12f), style = line)
+            drawSunRays(color, stroke, Offset(12f, 12f), 6.8f, 9.4f, 0f, 7, 8)
+        }
+
+        Glyph.PARTLY_CLOUDY -> {
+            val sunCenter = Offset(8.3f, 8.2f)
+            drawCircle(color, 3.1f, sunCenter, style = line)
+            drawSunRays(color, stroke, sunCenter, 5.1f, 7.2f, 180f, 3, 4)
+            translate(left = 2.6f, top = 4.4f) {
+                scale(0.82f, 0.82f, pivot = Offset(12f, 12f)) {
+                    drawPath(cloudPath(), color, style = line)
+                }
+            }
+        }
+
+        Glyph.CLOUD -> drawPath(cloudPath(), color, style = line)
+
+        Glyph.FOG -> {
+            drawLine(color, Offset(4f, 7f), Offset(17f, 7f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(8f, 11f), Offset(20.5f, 11f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(3.5f, 15f), Offset(16f, 15f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(8f, 19f), Offset(20f, 19f), stroke, StrokeCap.Round)
+        }
+
+        Glyph.RAIN -> {
+            translate(top = -2.6f) { drawPath(cloudPath(), color, style = line) }
+            drawLine(color, Offset(8.2f, 17.2f), Offset(7.2f, 20.4f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(12.2f, 17.2f), Offset(11.2f, 20.4f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(16.2f, 17.2f), Offset(15.2f, 20.4f), stroke, StrokeCap.Round)
+        }
+
+        Glyph.SNOW -> {
+            translate(top = -2.6f) { drawPath(cloudPath(), color, style = line) }
+            drawCircle(color, 1.15f, Offset(8f, 18.4f), style = Fill)
+            drawCircle(color, 1.15f, Offset(12f, 20.4f), style = Fill)
+            drawCircle(color, 1.15f, Offset(16f, 18.4f), style = Fill)
+        }
+
+        Glyph.STORM -> {
+            translate(top = -3f) { drawPath(cloudPath(), color, style = line) }
+            val bolt = Path().apply {
+                moveTo(13.2f, 15.4f)
+                lineTo(9.2f, 19.9f)
+                lineTo(11.8f, 19.9f)
+                lineTo(10.3f, 23.4f)
+                lineTo(15f, 18.5f)
+                lineTo(12.4f, 18.5f)
+                close()
+            }
+            drawPath(bolt, color, style = Fill)
+        }
+    }
+}
+
+private fun cloudPath(): Path = Path().apply {
+    moveTo(7.2f, 18f)
+    cubicTo(4.7f, 18f, 3f, 16.2f, 3f, 14f)
+    cubicTo(3f, 11.9f, 4.5f, 10.2f, 6.6f, 10f)
+    cubicTo(7.2f, 7.2f, 9.5f, 5.2f, 12.4f, 5.2f)
+    cubicTo(15.4f, 5.2f, 17.8f, 7.2f, 18.5f, 10.1f)
+    cubicTo(20.5f, 10.4f, 22f, 12.1f, 22f, 14.2f)
+    cubicTo(22f, 16.3f, 20.3f, 18f, 18.2f, 18f)
+    close()
+}
+
+private fun DrawScope.drawSunRays(
+    color: Color,
+    stroke: Float,
+    center: Offset,
+    innerRadius: Float,
+    outerRadius: Float,
+    startDegrees: Float,
+    rayCount: Int,
+    stepDegrees: Int,
+) {
+    repeat(rayCount) { index ->
+        val radians = (startDegrees + index * stepDegrees) * PI / 180.0
+        val dx = cos(radians).toFloat()
+        val dy = sin(radians).toFloat()
+        drawLine(
+            color = color,
+            start = Offset(center.x + dx * innerRadius, center.y + dy * innerRadius),
+            end = Offset(center.x + dx * outerRadius, center.y + dy * outerRadius),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
     }
 }

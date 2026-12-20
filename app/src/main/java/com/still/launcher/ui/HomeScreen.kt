@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +65,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     pinnedApps: List<AppEntry>,
@@ -72,6 +75,7 @@ fun HomeScreen(
     iconStyle: IconStyle,
     role: HomeRoleState,
     onOpenDrawer: () -> Unit,
+    onOpenWorld: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onSetDefault: () -> Unit,
@@ -207,10 +211,10 @@ fun HomeScreen(
                 Spacer(Modifier.height(if (compact) 8.dp else 22.dp))
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (activeFocus == null) {
                     HomePillButton(
@@ -219,6 +223,11 @@ fun HomeScreen(
                         onClick = onStartFocus,
                     )
                 }
+                HomePillButton(
+                    glyph = Glyph.SUN,
+                    text = "World",
+                    onClick = onOpenWorld,
+                )
                 HomePillButton(
                     glyph = Glyph.APPS,
                     text = "Apps",
@@ -231,7 +240,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun rememberCurrentTime(): ZonedDateTime {
+internal fun rememberCurrentTime(): ZonedDateTime {
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
 
     LaunchedEffect(Unit) {
@@ -330,12 +339,12 @@ private fun HomePillButton(
             .background(colors.surface)
             .border(BorderStroke(1.dp, colors.line), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         StillGlyph(glyph = glyph, modifier = Modifier.size(17.dp), color = colors.text)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = text,
             color = colors.text,
